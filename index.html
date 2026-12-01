@@ -58,8 +58,12 @@
 
     <section id="sequenceSection" class="editor" style="display:none;">
       <div class="editor-info">
-        <span>SEQUENCE LOOP</span>
+        <div class="seq-title-group">
+          <span>SEQUENCE LOOP</span>
+          <span id="beatLed" class="beat-led" title="Indicatore battito"></span>
+        </div>
         <div class="action-group">
+          <button id="metroBtn" type="button" class="ctrl-btn">METRO: OFF</button>
           <button id="playSeqBtn" type="button" class="ctrl-btn play-btn">PLAY</button>
           <button id="recSeqBtn" type="button" class="ctrl-btn rec-btn">REC LOOP: OFF</button>
           <button id="clearSeqBtn" type="button" class="ctrl-btn">PULISCI</button>
@@ -113,13 +117,14 @@
       </div>
 
       <div class="modal-body">
-        <h3>1. Legenda Colori e LED</h3>
+        <h3>1. Legenda Colori, LED e Badge sui Pad</h3>
         <ul class="legend-list">
           <li><span class="dot idle-dot"></span><strong>Pad grigio scuro (LED spento):</strong> il pad è vuoto. Tienilo premuto per almeno 0,3s per registrare dal microfono oppure selezionalo e premi <b>IMPORTA</b>.</li>
           <li><span class="dot violet-dot"></span><strong>Pad con bordo/LED viola:</strong> contiene un sample salvato in IndexedDB. Toccalo per suonarlo.</li>
           <li><span class="dot cyan-dot"></span><strong>Bordo ciano:</strong> è il pad attualmente selezionato nell'editor (START, END, VOL, LOOP, REV, IMPORTA o SVUOTA agiscono su di lui).</li>
           <li><span class="dot bright-violet-dot"></span><strong>Pad acceso pieno viola con bagliore:</strong> il sample è in riproduzione in questo momento (se ha <b>LOOP: ON</b>, toccarlo di nuovo lo ferma).</li>
           <li><span class="dot red-dot"></span><strong>Pad rosso acceso brillante:</strong> registrazione microfono attiva. Rilascia il dito/mouse per salvare il suono.</li>
+          <li><strong>Mini-badge <code>LOOP</code> (ciano) / <code>REV</code> (viola) sul pad:</strong> ti mostrano subito dalla griglia quali pad hanno il loop continuo o la riproduzione al contrario attivi.</li>
         </ul>
 
         <h3>2. Come Capire Se un Pulsante È Attivo o Spento</h3>
@@ -131,9 +136,9 @@
 
         <h3>3. Flusso di Lavoro Rapido</h3>
         <ul class="legend-list">
-          <li><strong>Campionare, tagliare e bilanciare:</strong> tieni premuto un pad vuoto per registrare, poi regola <b>START</b>, <b>END</b> e <b>VOL</b> (funziona in tempo reale anche mentre il pad è in loop). Un Limiter sul Master Bus evita distorsioni quando suoni più pad insieme.</li>
+          <li><strong>Campionare, tagliare e bilanciare:</strong> tieni premuto un pad vuoto per registrare, poi regola <b>START</b>, <b>END</b> (bloccati in automatico per non incrociarsi mai) e <b>VOL</b> (funziona in tempo reale anche mentre il pad è in loop). Un Limiter sul Master Bus evita distorsioni quando suoni più pad insieme.</li>
           <li><strong>Loop e Reverse:</strong> seleziona un pad e attiva <b>LOOP: ON</b> per mandarlo in ciclo continuo oppure <b>REV: ON</b> per riprodurlo al contrario.</li>
-          <li><strong>Sequence Loop:</strong> imposta <b>BPM</b> e <b>BATTUTE</b>, premi <b>REC LOOP: ON</b> e suona i pad a tempo per registrare il loop. Premi <b>PLAY / STOP</b> per avviarlo o fermarlo e <b>PULISCI</b> per azzerare gli eventi.</li>
+          <li><strong>Sequence Loop e Metronomo:</strong> imposta <b>BPM</b> e <b>BATTUTE</b>, attiva <b>METRO: ON</b> se vuoi il click a tempo (il LED accanto al titolo lampeggia arancione sul primo battito e ciano sugli altri), poi premi <b>REC LOOP: ON</b> e suona i pad a tempo.</li>
         </ul>
       </div>
     </div>
