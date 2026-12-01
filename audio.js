@@ -83,6 +83,27 @@
     voice.gainNode.gain.setTargetAtTime(volume, now, 0.015);
   }
 
+  function playMetronomeClick(isAccent = false) {
+    ensureContext();
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(isAccent ? 1200 : 800, now);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(isAccent ? 0.35 : 0.2, now + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+
+    // Collegato direttamente al limiter così resta sempre pulito
+    osc.connect(gain);
+    gain.connect(limiter);
+
+    osc.start(now);
+    osc.stop(now + 0.05);
+  }
+
   function stopPad(key) {
     const voice = activeVoices[key];
     if (!voice) return;
@@ -160,6 +181,7 @@
     clearCache,
     isPlaying,
     setPadVolume,
+    playMetronomeClick,
     playPad,
     stopPad,
     stopAll,
