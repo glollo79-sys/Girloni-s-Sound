@@ -59,7 +59,13 @@ body {
 .top-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+}
+
+.kit-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .title {
@@ -363,7 +369,6 @@ body {
   transform: translateY(1px) scale(0.97);
 }
 
-/* Uniform functional color for all loaded pads */
 .pad.loaded {
   background: linear-gradient(180deg, #1f253a 0%, #151a2a 100%);
   border-color: rgba(236, 72, 153, 0.75);
@@ -986,6 +991,10 @@ body {
   }
 
   .topbar {
+    flex-wrap: wrap;
+  }
+
+  .top-right {
     flex-wrap: wrap;
   }
 
