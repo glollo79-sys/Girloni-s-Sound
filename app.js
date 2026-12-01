@@ -2,6 +2,7 @@ const BANKS = ["A", "B", "C", "D"];
 const PADS_PER_BANK = 16;
 const LONG_PRESS_MS = 300;
 const STORAGE_KEY = "girlonis_sound_v1";
+const SEQ_KEY = "girlonis_sound_seq_v1";
 
 let audioCtx = null;
 let mediaStream = null;
@@ -12,7 +13,17 @@ let recordingKey = null;
 let isRecording = false;
 
 let activeBank = "A";
+let activeTab = "sample";
 let selectedKey = null;
+
+let activeVoices = {};
+
+let seqState = loadSeq();
+let isSeqPlaying = false;
+let isSeqRecording = false;
+let seqLoopStartTime = 0;
+let seqTimer = null;
+let lastTriggeredStep = -1;
 
 let padsData = loadFromStorage();
 let decodedCache = {};
@@ -27,7 +38,27 @@ const endValEl = document.getElementById("endVal");
 const waveCanvasEl = document.getElementById("waveCanvas");
 const importBtnEl = document.getElementById("importBtn");
 const clearBtnEl = document.getElementById("clearBtn");
+const loopBtnEl = document.getElementById("loopBtn");
+const revBtnEl = document.getElementById("revBtn");
 const fileInputEl = document.getElementById("fileInput");
+
+const helpBtnEl = document.getElementById("helpBtn");
+const helpModalEl = document.getElementById("helpModal");
+const closeHelpBtnEl = document.getElementById("closeHelpBtn");
+
+const sampleSectionEl = document.getElementById("sampleSection");
+const sequenceSectionEl = document.getElementById("sequenceSection");
+const performSectionEl = document.getElementById("performSection");
+
+const playSeqBtnEl = document.getElementById("playSeqBtn");
+const recSeqBtnEl = document.getElementById("recSeqBtn");
+const clearSeqBtnEl = document.getElementById("clearSeqBtn");
+const bpmRangeEl = document.getElementById("bpmRange");
+const barsRangeEl = document.getElementById("barsRange");
+const bpmValEl = document.getElementById("bpmVal");
+const barsValEl = document.getElementById("barsVal");
+const seqStepLabelEl = document.getElementById("seqStepLabel");
+const seqEventsLabelEl = document.getElementById("seqEventsLabel");
 
 function loadFromStorage() {
   try {
@@ -45,6 +76,26 @@ function saveToStorage() {
   }
 }
 
+function loadSeq() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SEQ_KEY) || "null");
+    if (parsed && Array.isArray(parsed.events)) {
+      return {
+        bpm: parsed.bpm || 120,
+        bars: parsed.bars || 2,
+        events: parsed.events,
+      };
+    }
+  } catch {}
+  return { bpm: 120, bars: 2, events: [] };
+}
+
+function saveSeq() {
+  try {
+    localStorage.setItem(SEQ_KEY, JSON.stringify(seqState));
+  } catch {}
+}
+
 function ensureAudioContext() {
   if (!audioCtx) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -55,13 +106,96 @@ function ensureAudioContext() {
   }
 }
 
-async function getAudioBuffer(key, wavDataUrl) {
-  if (decodedCache[key]) return decodedCache[key];
+function createReversedBuffer(buffer) {
+  const reversed = audioCtx.createBuffer(
+    buffer.numberOfChannels,
+    buffer.length,
+    buffer.sampleRate
+  );
+  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+    const src = buffer.getChannelData(ch);
+    const dst = reversed.getChannelData(ch);
+    for (let i = 0, j = src.length - 1; i < src.length; i++, j--) {
+      dst[i] = src[j];
+    }
+  }
+  return reversed;
+}
+
+async function getAudioBuffer(key, wavDataUrl, reversed = false) {
+  const cacheKey = `${key}_${reversed ? "rev" : "fwd"}`;
+  if (decodedCache[cacheKey]) return decodedCache[cacheKey];
+
   const res = await fetch(wavDataUrl);
   const arrBuf = await res.arrayBuffer();
-  const audioBuf = await audioCtx.decodeAudioData(arrBuf);
-  decodedCache[key] = audioBuf;
-  return audioBuf;
+  const baseBuf = await audioCtx.decodeAudioData(arrBuf);
+  const finalBuf = reversed ? createReversedBuffer(baseBuf) : baseBuf;
+  decodedCache[cacheKey] = finalBuf;
+  return finalBuf;
+}
+
+function stopPadVoice(key) {
+  const voice = activeVoices[key];
+  if (voice) {
+    try {
+      voice.stop();
+    } catch {}
+    delete activeVoices[key];
+  }
+  const el = document.querySelector(`[data-pad-key="${key}"]`);
+  if (el) el.classList.remove("playing");
+}
+
+async function playSample(key, { recordToSeq = false } = {}) {
+  const item = padsData[key];
+  if (!item || !item.wavDataUrl) return;
+  ensureAudioContext();
+
+  if (item.loop && activeVoices[key]) {
+    stopPadVoice(key);
+    return;
+  }
+
+  const isRev = Boolean(item.reverse);
+  const buffer = await getAudioBuffer(key, item.wavDataUrl, isRev);
+  const start = Math.max(0, Math.min(item.start ?? 0, buffer.duration));
+  const end = Math.max(start + 0.02, Math.min(item.end ?? buffer.duration, buffer.duration));
+  const duration = end - start;
+
+  const source = audioCtx.createBufferSource();
+  source.buffer = buffer;
+  source.loop = Boolean(item.loop);
+  if (item.loop) {
+    source.loopStart = start;
+    source.loopEnd = end;
+  }
+  source.connect(audioCtx.destination);
+
+  if (item.loop) {
+    source.start(0, start);
+  } else {
+    source.start(0, start, duration);
+  }
+
+  activeVoices[key] = source;
+  const el = document.querySelector(`[data-pad-key="${key}"]`);
+  if (el) el.classList.add("playing");
+
+  if (recordToSeq && isSeqPlaying && isSeqRecording) {
+    const totalSteps = seqState.bars * 16;
+    const stepDur = (60 / seqState.bpm) / 4;
+    const loopDur = totalSteps * stepDur;
+    const elapsed = (audioCtx.currentTime - seqLoopStartTime) % loopDur;
+    const step = Math.floor(elapsed / stepDur) % totalSteps;
+    seqState.events.push({ step, key });
+    saveSeq();
+    updateSeqUi();
+  }
+
+  source.onended = () => {
+    delete activeVoices[key];
+    if (el) el.classList.remove("playing");
+  };
 }
 
 function drawWaveform(buffer, startSec = 0, endSec = 0) {
@@ -121,39 +255,21 @@ function drawWaveform(buffer, startSec = 0, endSec = 0) {
   }
 }
 
-async function playSample(key) {
-  const item = padsData[key];
-  if (!item || !item.wavDataUrl) return;
-  ensureAudioContext();
-
-  const buffer = await getAudioBuffer(key, item.wavDataUrl);
-  const start = Math.max(0, Math.min(item.start ?? 0, buffer.duration));
-  const end = Math.max(start + 0.02, Math.min(item.end ?? buffer.duration, buffer.duration));
-  const duration = end - start;
-
-  const source = audioCtx.createBufferSource();
-  source.buffer = buffer;
-  source.connect(audioCtx.destination);
-  source.start(0, start, duration);
-
-  const el = document.querySelector(`[data-pad-key="${key}"]`);
-  if (el) el.classList.add("playing");
-
-  source.onended = () => {
-    if (el) el.classList.remove("playing");
-  };
-}
-
 async function assignAudioDataUrl(key, dataUrl, customName = null) {
   ensureAudioContext();
-  const buf = await getAudioBuffer(key, dataUrl);
+  stopPadVoice(key);
+  delete decodedCache[`${key}_fwd`];
+  delete decodedCache[`${key}_rev`];
+
+  const buf = await getAudioBuffer(key, dataUrl, false);
   padsData[key] = {
     wavDataUrl: dataUrl,
     name: customName || key,
     start: 0,
     end: buf.duration,
+    loop: false,
+    reverse: false,
   };
-  delete decodedCache[key];
   saveToStorage();
   selectedKey = key;
   await syncEditor();
@@ -208,7 +324,7 @@ async function handlePressStart(padNum) {
   renderGrid();
 
   if (padsData[key]) {
-    playSample(key);
+    playSample(key, { recordToSeq: true });
     return;
   }
 
@@ -233,7 +349,21 @@ function handlePressEnd(padNum) {
   }
 }
 
+function updateToggleButtonsUi() {
+  const item = selectedKey ? padsData[selectedKey] : null;
+  const loopOn = Boolean(item?.loop);
+  const revOn = Boolean(item?.reverse);
+
+  loopBtnEl.textContent = `LOOP: ${loopOn ? "ON" : "OFF"}`;
+  loopBtnEl.classList.toggle("is-on-cyan", loopOn);
+
+  revBtnEl.textContent = `REV: ${revOn ? "ON" : "OFF"}`;
+  revBtnEl.classList.toggle("is-on-violet", revOn);
+}
+
 async function syncEditor() {
+  updateToggleButtonsUi();
+
   if (!selectedKey || !padsData[selectedKey]) {
     selectedLabelEl.textContent = selectedKey ? `PAD: ${selectedKey} (vuoto)` : "PAD: nessuno selezionato";
     startRangeEl.value = 0;
@@ -246,7 +376,7 @@ async function syncEditor() {
 
   ensureAudioContext();
   const item = padsData[selectedKey];
-  const buf = await getAudioBuffer(selectedKey, item.wavDataUrl);
+  const buf = await getAudioBuffer(selectedKey, item.wavDataUrl, Boolean(item.reverse));
   const dur = buf.duration;
   const start = item.start ?? 0;
   const end = item.end ?? dur;
@@ -261,13 +391,31 @@ async function syncEditor() {
   drawWaveform(buf, start, end);
 }
 
+loopBtnEl.addEventListener("click", () => {
+  if (!selectedKey || !padsData[selectedKey]) return;
+  padsData[selectedKey].loop = !padsData[selectedKey].loop;
+  if (!padsData[selectedKey].loop) {
+    stopPadVoice(selectedKey);
+  }
+  saveToStorage();
+  updateToggleButtonsUi();
+});
+
+revBtnEl.addEventListener("click", async () => {
+  if (!selectedKey || !padsData[selectedKey]) return;
+  stopPadVoice(selectedKey);
+  padsData[selectedKey].reverse = !padsData[selectedKey].reverse;
+  saveToStorage();
+  await syncEditor();
+});
+
 startRangeEl.addEventListener("input", async () => {
   if (!selectedKey || !padsData[selectedKey]) return;
   const val = parseFloat(startRangeEl.value);
   padsData[selectedKey].start = val;
   startValEl.textContent = `${val.toFixed(2)}s`;
   saveToStorage();
-  const buf = await getAudioBuffer(selectedKey, padsData[selectedKey].wavDataUrl);
+  const buf = await getAudioBuffer(selectedKey, padsData[selectedKey].wavDataUrl, Boolean(padsData[selectedKey].reverse));
   drawWaveform(buf, val, padsData[selectedKey].end ?? buf.duration);
 });
 
@@ -277,7 +425,7 @@ endRangeEl.addEventListener("input", async () => {
   padsData[selectedKey].end = val;
   endValEl.textContent = `${val.toFixed(2)}s`;
   saveToStorage();
-  const buf = await getAudioBuffer(selectedKey, padsData[selectedKey].wavDataUrl);
+  const buf = await getAudioBuffer(selectedKey, padsData[selectedKey].wavDataUrl, Boolean(padsData[selectedKey].reverse));
   drawWaveform(buf, padsData[selectedKey].start ?? 0, val);
 });
 
@@ -303,11 +451,129 @@ fileInputEl.addEventListener("change", (e) => {
 
 clearBtnEl.addEventListener("click", async () => {
   if (!selectedKey || !padsData[selectedKey]) return;
+  stopPadVoice(selectedKey);
   delete padsData[selectedKey];
-  delete decodedCache[selectedKey];
+  delete decodedCache[`${selectedKey}_fwd`];
+  delete decodedCache[`${selectedKey}_rev`];
   saveToStorage();
   await syncEditor();
   renderGrid();
+});
+
+function updateSeqUi() {
+  bpmRangeEl.value = seqState.bpm;
+  barsRangeEl.value = seqState.bars;
+  bpmValEl.textContent = `${seqState.bpm}`;
+  barsValEl.textContent = `${seqState.bars} bar`;
+  seqEventsLabelEl.textContent = `EVENTI: ${seqState.events.length}`;
+
+  playSeqBtnEl.textContent = isSeqPlaying ? "STOP" : "PLAY";
+  playSeqBtnEl.classList.toggle("is-on-orange", isSeqPlaying);
+  playSeqBtnEl.classList.toggle("is-on-cyan", !isSeqPlaying);
+
+  recSeqBtnEl.textContent = `REC LOOP: ${isSeqRecording ? "ON" : "OFF"}`;
+  recSeqBtnEl.classList.toggle("is-on-red", isSeqRecording);
+}
+
+function tickSequencer() {
+  if (!isSeqPlaying || !audioCtx) return;
+  const totalSteps = seqState.bars * 16;
+  const stepDur = (60 / seqState.bpm) / 4;
+  const loopDur = totalSteps * stepDur;
+  const elapsed = (audioCtx.currentTime - seqLoopStartTime) % loopDur;
+  const currentStep = Math.floor(elapsed / stepDur) % totalSteps;
+
+  seqStepLabelEl.textContent = `STEP: ${currentStep + 1} / ${totalSteps}`;
+
+  if (currentStep !== lastTriggeredStep) {
+    lastTriggeredStep = currentStep;
+    seqState.events
+      .filter((ev) => ev.step === currentStep)
+      .forEach((ev) => {
+        if (padsData[ev.key]) {
+          playSample(ev.key, { recordToSeq: false });
+        }
+      });
+  }
+
+  seqTimer = requestAnimationFrame(tickSequencer);
+}
+
+function startSequencer() {
+  ensureAudioContext();
+  isSeqPlaying = true;
+  lastTriggeredStep = -1;
+  seqLoopStartTime = audioCtx.currentTime;
+  updateSeqUi();
+  tickSequencer();
+}
+
+function stopSequencer() {
+  isSeqPlaying = false;
+  isSeqRecording = false;
+  if (seqTimer) {
+    cancelAnimationFrame(seqTimer);
+    seqTimer = null;
+  }
+  seqStepLabelEl.textContent = "STEP: -- / --";
+  updateSeqUi();
+}
+
+playSeqBtnEl.addEventListener("click", () => {
+  if (isSeqPlaying) stopSequencer();
+  else startSequencer();
+});
+
+recSeqBtnEl.addEventListener("click", () => {
+  isSeqRecording = !isSeqRecording;
+  if (isSeqRecording && !isSeqPlaying) {
+    startSequencer();
+  }
+  updateSeqUi();
+});
+
+clearSeqBtnEl.addEventListener("click", () => {
+  seqState.events = [];
+  saveSeq();
+  updateSeqUi();
+});
+
+bpmRangeEl.addEventListener("input", () => {
+  seqState.bpm = parseInt(bpmRangeEl.value, 10);
+  saveSeq();
+  updateSeqUi();
+});
+
+barsRangeEl.addEventListener("input", () => {
+  seqState.bars = parseInt(barsRangeEl.value, 10);
+  seqState.events = seqState.events.filter((ev) => ev.step < seqState.bars * 16);
+  saveSeq();
+  updateSeqUi();
+});
+
+helpBtnEl.addEventListener("click", () => {
+  helpModalEl.style.display = "flex";
+});
+
+closeHelpBtnEl.addEventListener("click", () => {
+  helpModalEl.style.display = "none";
+});
+
+helpModalEl.addEventListener("click", (e) => {
+  if (e.target === helpModalEl) {
+    helpModalEl.style.display = "none";
+  }
+});
+
+document.querySelector(".bottombar").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-tab]");
+  if (!btn) return;
+  activeTab = btn.dataset.tab;
+  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+
+  sampleSectionEl.style.display = activeTab === "sample" ? "flex" : "none";
+  sequenceSectionEl.style.display = activeTab === "sequence" ? "flex" : "none";
+  performSectionEl.style.display = activeTab === "perform" ? "flex" : "none";
 });
 
 document.getElementById("bankButtons").addEventListener("click", (e) => {
@@ -351,4 +617,5 @@ function renderGrid() {
   }
 }
 
+updateSeqUi();
 renderGrid();
