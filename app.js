@@ -14,9 +14,8 @@ let isRecording = false;
 let activeBank = "A";
 let selectedKey = null;
 
-// Struttura dati: { "A1": { wavDataUrl, start, end } }
 let padsData = loadFromStorage();
-let decodedCache = {}; // Cache in memoria degli AudioBuffer decodificati
+let decodedCache = {};
 
 const padGridEl = document.getElementById("padGrid");
 const bankBadgeEl = document.getElementById("bankBadge");
@@ -25,6 +24,10 @@ const startRangeEl = document.getElementById("startRange");
 const endRangeEl = document.getElementById("endRange");
 const startValEl = document.getElementById("startVal");
 const endValEl = document.getElementById("endVal");
+const waveCanvasEl = document.getElementById("waveCanvas");
+const importBtnEl = document.getElementById("importBtn");
+const clearBtnEl = document.getElementById("clearBtn");
+const fileInputEl = document.getElementById("fileInput");
 
 function loadFromStorage() {
   try {
@@ -61,6 +64,63 @@ async function getAudioBuffer(key, wavDataUrl) {
   return audioBuf;
 }
 
+function drawWaveform(buffer, startSec = 0, endSec = 0) {
+  const ctx = waveCanvasEl.getContext("2d");
+  const dpr = window.devicePixelRatio || 1;
+  const width = waveCanvasEl.clientWidth || 300;
+  const height = waveCanvasEl.clientHeight || 48;
+
+  waveCanvasEl.width = Math.floor(width * dpr);
+  waveCanvasEl.height = Math.floor(height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = "#090a0f";
+  ctx.fillRect(0, 0, width, height);
+
+  if (!buffer) return;
+
+  const data = buffer.getChannelData(0);
+  const step = Math.max(1, Math.floor(data.length / width));
+  const mid = height / 2;
+
+  ctx.strokeStyle = "#8b5cf6";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+
+  for (let x = 0; x < width; x++) {
+    let min = 1.0;
+    let max = -1.0;
+    const base = x * step;
+    for (let j = 0; j < step && base + j < data.length; j++) {
+      const v = data[base + j];
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    ctx.moveTo(x, mid + min * mid * 0.9);
+    ctx.lineTo(x, mid + max * mid * 0.9);
+  }
+  ctx.stroke();
+
+  if (buffer.duration > 0) {
+    const startX = (startSec / buffer.duration) * width;
+    const endX = (endSec / buffer.duration) * width;
+
+    ctx.fillStyle = "rgba(9, 10, 15, 0.65)";
+    ctx.fillRect(0, 0, Math.max(0, startX), height);
+    ctx.fillRect(Math.min(width, endX), 0, Math.max(0, width - endX), height);
+
+    ctx.strokeStyle = "#06b6d4";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(startX, 0);
+    ctx.lineTo(startX, height);
+    ctx.moveTo(endX, 0);
+    ctx.lineTo(endX, height);
+    ctx.stroke();
+  }
+}
+
 async function playSample(key) {
   const item = padsData[key];
   if (!item || !item.wavDataUrl) return;
@@ -84,6 +144,22 @@ async function playSample(key) {
   };
 }
 
+async function assignAudioDataUrl(key, dataUrl, customName = null) {
+  ensureAudioContext();
+  const buf = await getAudioBuffer(key, dataUrl);
+  padsData[key] = {
+    wavDataUrl: dataUrl,
+    name: customName || key,
+    start: 0,
+    end: buf.duration,
+  };
+  delete decodedCache[key];
+  saveToStorage();
+  selectedKey = key;
+  await syncEditor();
+  renderGrid();
+}
+
 async function startMicRecording(key) {
   try {
     if (!mediaStream) {
@@ -98,19 +174,7 @@ async function startMicRecording(key) {
       const blob = new Blob(recChunks, { type: mediaRecorder.mimeType || "audio/webm" });
       const reader = new FileReader();
       reader.onloadend = async () => {
-        ensureAudioContext();
-        const dataUrl = reader.result;
-        const tempBuf = await getAudioBuffer(key, dataUrl);
-        padsData[key] = {
-          wavDataUrl: dataUrl,
-          start: 0,
-          end: tempBuf.duration,
-        };
-        delete decodedCache[key];
-        saveToStorage();
-        selectedKey = key;
-        syncEditor();
-        renderGrid();
+        await assignAudioDataUrl(key, reader.result, key);
       };
       reader.readAsDataURL(blob);
     };
@@ -136,11 +200,11 @@ function stopMicRecording(key) {
   recordingKey = null;
 }
 
-function handlePressStart(padNum) {
+async function handlePressStart(padNum) {
   ensureAudioContext();
   const key = `${activeBank}${padNum}`;
   selectedKey = key;
-  syncEditor();
+  await syncEditor();
   renderGrid();
 
   if (padsData[key]) {
@@ -176,6 +240,7 @@ async function syncEditor() {
     endRangeEl.value = 1;
     startValEl.textContent = "0.00s";
     endValEl.textContent = "0.00s";
+    drawWaveform(null);
     return;
   }
 
@@ -186,29 +251,63 @@ async function syncEditor() {
   const start = item.start ?? 0;
   const end = item.end ?? dur;
 
-  selectedLabelEl.textContent = `PAD: ${selectedKey} (${dur.toFixed(2)}s)`;
+  selectedLabelEl.textContent = `${item.name || selectedKey} (${dur.toFixed(2)}s)`;
   startRangeEl.max = dur;
   endRangeEl.max = dur;
   startRangeEl.value = start;
   endRangeEl.value = end;
   startValEl.textContent = `${start.toFixed(2)}s`;
   endValEl.textContent = `${end.toFixed(2)}s`;
+  drawWaveform(buf, start, end);
 }
 
-startRangeEl.addEventListener("input", () => {
+startRangeEl.addEventListener("input", async () => {
   if (!selectedKey || !padsData[selectedKey]) return;
   const val = parseFloat(startRangeEl.value);
   padsData[selectedKey].start = val;
   startValEl.textContent = `${val.toFixed(2)}s`;
   saveToStorage();
+  const buf = await getAudioBuffer(selectedKey, padsData[selectedKey].wavDataUrl);
+  drawWaveform(buf, val, padsData[selectedKey].end ?? buf.duration);
 });
 
-endRangeEl.addEventListener("input", () => {
+endRangeEl.addEventListener("input", async () => {
   if (!selectedKey || !padsData[selectedKey]) return;
   const val = parseFloat(endRangeEl.value);
   padsData[selectedKey].end = val;
   endValEl.textContent = `${val.toFixed(2)}s`;
   saveToStorage();
+  const buf = await getAudioBuffer(selectedKey, padsData[selectedKey].wavDataUrl);
+  drawWaveform(buf, padsData[selectedKey].start ?? 0, val);
+});
+
+importBtnEl.addEventListener("click", () => {
+  if (!selectedKey) {
+    alert("Seleziona prima un pad su cui caricare il file audio.");
+    return;
+  }
+  fileInputEl.click();
+});
+
+fileInputEl.addEventListener("change", (e) => {
+  const file = e.target.files?.[0];
+  if (!file || !selectedKey) return;
+  const reader = new FileReader();
+  reader.onloadend = async () => {
+    const cleanName = file.name.replace(/\.[^/.]+$/, "").slice(0, 14);
+    await assignAudioDataUrl(selectedKey, reader.result, cleanName);
+  };
+  reader.readAsDataURL(file);
+  fileInputEl.value = "";
+});
+
+clearBtnEl.addEventListener("click", async () => {
+  if (!selectedKey || !padsData[selectedKey]) return;
+  delete padsData[selectedKey];
+  delete decodedCache[selectedKey];
+  saveToStorage();
+  await syncEditor();
+  renderGrid();
 });
 
 document.getElementById("bankButtons").addEventListener("click", (e) => {
@@ -224,7 +323,8 @@ function renderGrid() {
   padGridEl.innerHTML = "";
   for (let i = 1; i <= PADS_PER_BANK; i++) {
     const key = `${activeBank}${i}`;
-    const hasSample = Boolean(padsData[key]);
+    const item = padsData[key];
+    const hasSample = Boolean(item);
 
     const btn = document.createElement("button");
     btn.className = `pad ${hasSample ? "loaded" : ""} ${selectedKey === key ? "selected" : ""}`;
@@ -235,7 +335,7 @@ function renderGrid() {
         <span class="pad-num">${i}</span>
         <span class="led"></span>
       </div>
-      <span class="pad-label">${hasSample ? key : "VUOTO"}</span>
+      <span class="pad-label">${hasSample ? (item.name || key) : "VUOTO"}</span>
     `;
 
     btn.addEventListener("mousedown", () => handlePressStart(i));
