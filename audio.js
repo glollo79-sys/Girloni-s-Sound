@@ -3,18 +3,81 @@
   let masterGain = null;
   let limiter = null;
 
+  // Nodi FX Master Bus (PERFORM)
+  let lowpassFilter = null;
+  let highpassFilter = null;
+  let driveDryGain = null;
+  let driveWetGain = null;
+  let waveShaper = null;
+  let driveMixNode = null;
+  let delayNode = null;
+  let delayFeedbackGain = null;
+  let delayWetGain = null;
+  let delayDryGain = null;
+
   const decodedCache = {};
   const activeVoices = {};
+
+  function makeDistortionCurve(amount = 40) {
+    const k = typeof amount === "number" ? amount : 40;
+    const nSamples = 44100;
+    const curve = new Float32Array(nSamples);
+    const deg = Math.PI / 180;
+    for (let i = 0; i < nSamples; i++) {
+      const x = (i * 2) / nSamples - 1;
+      curve[i] = ((3 + k) * x * 20 * deg) / (Math.PI + k * Math.abs(x));
+    }
+    return curve;
+  }
 
   function ensureContext() {
     if (!audioCtx) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       audioCtx = new Ctx({ latencyHint: "interactive" });
 
-      // Master Bus -> Limiter -> Uscita casse
       masterGain = audioCtx.createGain();
       masterGain.gain.setValueAtTime(0.9, audioCtx.currentTime);
 
+      // 1. Lowpass Filter
+      lowpassFilter = audioCtx.createBiquadFilter();
+      lowpassFilter.type = "lowpass";
+      lowpassFilter.frequency.setValueAtTime(20000, audioCtx.currentTime);
+      lowpassFilter.Q.setValueAtTime(1.2, audioCtx.currentTime);
+
+      // 2. Highpass Filter
+      highpassFilter = audioCtx.createBiquadFilter();
+      highpassFilter.type = "highpass";
+      highpassFilter.frequency.setValueAtTime(20, audioCtx.currentTime);
+      highpassFilter.Q.setValueAtTime(1.2, audioCtx.currentTime);
+
+      // 3. Drive / Distortion (Dry + Wet)
+      driveDryGain = audioCtx.createGain();
+      driveDryGain.gain.setValueAtTime(1, audioCtx.currentTime);
+
+      driveWetGain = audioCtx.createGain();
+      driveWetGain.gain.setValueAtTime(0, audioCtx.currentTime);
+
+      waveShaper = audioCtx.createWaveShaper();
+      waveShaper.curve = makeDistortionCurve(60);
+      waveShaper.oversample = "2x";
+
+      driveMixNode = audioCtx.createGain();
+      driveMixNode.gain.setValueAtTime(1, audioCtx.currentTime);
+
+      // 4. Delay (Dry + Wet con feedback)
+      delayDryGain = audioCtx.createGain();
+      delayDryGain.gain.setValueAtTime(1, audioCtx.currentTime);
+
+      delayNode = audioCtx.createDelay(1.0);
+      delayNode.delayTime.setValueAtTime(0.28, audioCtx.currentTime);
+
+      delayFeedbackGain = audioCtx.createGain();
+      delayFeedbackGain.gain.setValueAtTime(0.35, audioCtx.currentTime);
+
+      delayWetGain = audioCtx.createGain();
+      delayWetGain.gain.setValueAtTime(0, audioCtx.currentTime);
+
+      // Limiter finale anti-distorsione
       limiter = audioCtx.createDynamicsCompressor();
       limiter.threshold.setValueAtTime(-3, audioCtx.currentTime);
       limiter.knee.setValueAtTime(0, audioCtx.currentTime);
@@ -22,7 +85,27 @@
       limiter.attack.setValueAtTime(0.003, audioCtx.currentTime);
       limiter.release.setValueAtTime(0.15, audioCtx.currentTime);
 
-      masterGain.connect(limiter);
+      // Catena Master Bus:
+      // masterGain -> lowpass -> highpass -> [drive dry/wet] -> driveMix -> [delay dry/wet] -> limiter -> destination
+      masterGain.connect(lowpassFilter);
+      lowpassFilter.connect(highpassFilter);
+
+      highpassFilter.connect(driveDryGain);
+      driveDryGain.connect(driveMixNode);
+
+      highpassFilter.connect(waveShaper);
+      waveShaper.connect(driveWetGain);
+      driveWetGain.connect(driveMixNode);
+
+      driveMixNode.connect(delayDryGain);
+      delayDryGain.connect(limiter);
+
+      driveMixNode.connect(delayNode);
+      delayNode.connect(delayFeedbackGain);
+      delayFeedbackGain.connect(delayNode);
+      delayNode.connect(delayWetGain);
+      delayWetGain.connect(limiter);
+
       limiter.connect(audioCtx.destination);
     }
 
@@ -31,6 +114,37 @@
     }
 
     return audioCtx;
+  }
+
+  function setPerformFx(fxName, normalizedValue) {
+    ensureContext();
+    const v = Math.max(0, Math.min(1, normalizedValue));
+    const now = audioCtx.currentTime;
+
+    if (fxName === "lowpass") {
+      // Da 20000 Hz (aperto) giù fino a 220 Hz (chiuso) su scala logaritmica
+      const freq = 20000 * Math.pow(220 / 20000, v);
+      lowpassFilter.frequency.setTargetAtTime(freq, now, 0.015);
+      lowpassFilter.Q.setTargetAtTime(1 + v * 5, now, 0.02);
+    } else if (fxName === "highpass") {
+      // Da 20 Hz (aperto) fino a 4200 Hz (taglio bassi)
+      const freq = 20 * Math.pow(4200 / 20, v);
+      highpassFilter.frequency.setTargetAtTime(freq, now, 0.015);
+      highpassFilter.Q.setTargetAtTime(1 + v * 4, now, 0.02);
+    } else if (fxName === "delay") {
+      delayWetGain.gain.setTargetAtTime(v * 0.75, now, 0.02);
+      delayFeedbackGain.gain.setTargetAtTime(0.2 + v * 0.5, now, 0.02);
+    } else if (fxName === "drive") {
+      driveWetGain.gain.setTargetAtTime(v * 0.85, now, 0.02);
+      driveDryGain.gain.setTargetAtTime(1 - v * 0.45, now, 0.02);
+    }
+  }
+
+  function resetAllFx() {
+    setPerformFx("lowpass", 0);
+    setPerformFx("highpass", 0);
+    setPerformFx("delay", 0);
+    setPerformFx("drive", 0);
   }
 
   function getCurrentTime() {
@@ -76,7 +190,6 @@
     return Boolean(activeVoices[key]);
   }
 
-  // Restituisce la posizione corrente (in secondi) della testina per il pad che sta suonando
   function getPadPlayhead(key) {
     const voice = activeVoices[key];
     if (!voice || !audioCtx) return null;
@@ -200,6 +313,8 @@
     isPlaying,
     getPadPlayhead,
     setPadVolume,
+    setPerformFx,
+    resetAllFx,
     playMetronomeClick,
     playPad,
     stopPad,
