@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GIRLONI'S SOUND</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="title">GIRLONI'S SOUND</span>
+        <span id="bankBadge" class="badge">BANK A</span>
+      </div>
+      <div class="banks" id="bankButtons">
+        <button data-bank="A" class="bank-btn active">A</button>
+        <button data-bank="B" class="bank-btn">B</button>
+        <button data-bank="C" class="bank-btn">C</button>
+        <button data-bank="D" class="bank-btn">D</button>
+      </div>
+    </header>
+
+    <section class="editor">
+      <div class="editor-info">
+        <span id="selectedLabel">PAD: nessuno selezionato</span>
+        <span id="statusHint">Tieni premuto un pad vuoto per registrare</span>
+      </div>
+      <div class="editor-controls">
+        <label class="slider-row">
+          <span>START</span>
+          <input id="startRange" type="range" min="0" max="1" step="0.01" value="0" />
+          <span id="startVal">0.00s</span>
+        </label>
+        <label class="slider-row">
+          <span>END</span>
+          <input id="endRange" type="range" min="0" max="1" step="0.01" value="1" />
+          <span id="endVal">0.00s</span>
+        </label>
+      </div>
+    </section>
+
+    <main id="padGrid" class="grid"></main>
+
+    <nav class="bottombar">
+      <button class="tab-btn active" data-tab="sample">SAMPLE</button>
+      <button class="tab-btn" data-tab="sequence">SEQUENCE (PROSSIMO STEP)</button>
+      <button class="tab-btn" data-tab="perform">PERFORM (PROSSIMO STEP)</button>
+    </nav>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
