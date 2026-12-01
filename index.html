@@ -7,139 +7,207 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="app">
+  <div class="chassis">
+    <!-- TOP HARDWARE BAR -->
     <header class="topbar">
-      <div class="brand">
-        <span class="title">GIRLONI'S SOUND</span>
-        <span id="bankBadge" class="badge">BANK A</span>
+      <div class="top-left">
+        <div class="brand">
+          <span class="title">GIRLONI'S SOUND</span>
+        </div>
+        <nav class="nav-tabs">
+          <button class="tab-btn active" data-tab="sample">SAMPLE</button>
+          <button class="tab-btn" data-tab="sequence">SEQUENCE</button>
+          <button class="tab-btn" data-tab="perform">PERFORM</button>
+        </nav>
       </div>
-      <div class="banks" id="bankButtons">
+
+      <div class="top-right">
+        <div class="bpm-readout">
+          <span class="readout-label">BPM</span>
+          <span id="topBpmVal" class="readout-val">120</span>
+        </div>
         <button id="stopAllBtn" type="button" class="stop-all-btn" title="Ferma tutti i pad e il sequencer">■ STOP ALL</button>
-        <button data-bank="A" class="bank-btn active">A</button>
-        <button data-bank="B" class="bank-btn">B</button>
-        <button data-bank="C" class="bank-btn">C</button>
-        <button data-bank="D" class="bank-btn">D</button>
         <button id="helpBtn" type="button" class="help-btn" title="Manuale e legenda LED">?</button>
       </div>
     </header>
 
-    <section id="sampleSection" class="editor">
-      <div class="editor-info">
-        <span id="selectedLabel">PAD: nessuno selezionato</span>
-        <div class="action-group">
-          <button id="loopBtn" type="button" class="ctrl-btn">LOOP: OFF</button>
-          <button id="revBtn" type="button" class="ctrl-btn">REV: OFF</button>
-          <button id="importBtn" type="button" class="ctrl-btn cyan-btn">IMPORTA</button>
-          <button id="clearBtn" type="button" class="ctrl-btn danger-btn">SVUOTA</button>
-          <input id="fileInput" type="file" accept="audio/*" style="display:none;" />
-        </div>
-      </div>
-
-      <canvas id="waveCanvas" width="800" height="72" class="wave-canvas"></canvas>
-
-      <div class="editor-controls three-cols">
-        <label class="slider-row">
-          <span>START</span>
-          <input id="startRange" type="range" min="0" max="1" step="0.01" value="0" />
-          <span id="startVal">0.00s</span>
-        </label>
-        <label class="slider-row">
-          <span>END</span>
-          <input id="endRange" type="range" min="0" max="1" step="0.01" value="1" />
-          <span id="endVal">0.00s</span>
-        </label>
-        <label class="slider-row">
-          <span>VOL</span>
-          <input id="volRange" type="range" min="0" max="1.5" step="0.01" value="1" />
-          <span id="volVal">100%</span>
-        </label>
-      </div>
-    </section>
-
-    <section id="sequenceSection" class="editor" style="display:none;">
-      <div class="editor-info">
-        <div class="seq-title-group">
-          <span>SEQUENCE LOOP</span>
-          <span id="beatLed" class="beat-led" title="Indicatore battito"></span>
-        </div>
-        <div class="action-group">
-          <button id="metroBtn" type="button" class="ctrl-btn">METRO: OFF</button>
-          <button id="playSeqBtn" type="button" class="ctrl-btn play-btn">PLAY</button>
-          <button id="recSeqBtn" type="button" class="ctrl-btn rec-btn">REC LOOP: OFF</button>
-          <button id="clearSeqBtn" type="button" class="ctrl-btn">PULISCI</button>
-        </div>
-      </div>
-
-      <div class="editor-controls">
-        <label class="slider-row">
-          <span>BPM</span>
-          <input id="bpmRange" type="range" min="60" max="180" step="1" value="120" />
-          <span id="bpmVal">120</span>
-        </label>
-        <label class="slider-row">
-          <span>BATTUTE</span>
-          <input id="barsRange" type="range" min="1" max="8" step="1" value="2" />
-          <span id="barsVal">2 bar</span>
-        </label>
-      </div>
-
-      <div class="seq-meta">
-        <span id="seqStepLabel">STEP: -- / --</span>
-        <span id="seqEventsLabel">EVENTI: 0</span>
-      </div>
-    </section>
-
-    <section id="performSection" class="editor" style="display:none;">
-      <div class="editor-info">
-        <span style="color:#8b5cf6;">PERFORM LIVE FX (MASTER BUS)</span>
-        <div class="action-group">
-          <button id="holdFxBtn" type="button" class="ctrl-btn">HOLD: OFF</button>
-          <button id="resetFxBtn" type="button" class="ctrl-btn danger-btn">RESET FX</button>
-        </div>
-      </div>
-
-      <div class="fx-grid">
-        <div class="fx-card" data-fx-card="lowpass">
-          <div class="fx-head">
-            <span>LOWPASS</span>
-            <span id="fxValLowpass" class="fx-val">0%</span>
+    <!-- 3-COLUMN WORKSPACE -->
+    <div class="workspace">
+      <!-- COLONNA SINISTRA: BANCHI + 16 PAD GOMMATI + VU METER -->
+      <section class="panel col-pads">
+        <div class="panel-header">
+          <span id="bankBadge" class="badge">BANK A</span>
+          <div class="banks" id="bankButtons">
+            <button data-bank="A" class="bank-btn active">A</button>
+            <button data-bank="B" class="bank-btn">B</button>
+            <button data-bank="C" class="bank-btn">C</button>
+            <button data-bank="D" class="bank-btn">D</button>
           </div>
-          <input id="fxLowpass" class="fx-slider" data-fx="lowpass" type="range" min="0" max="1" step="0.01" value="0" />
         </div>
 
-        <div class="fx-card" data-fx-card="highpass">
-          <div class="fx-head">
-            <span>HIGHPASS</span>
-            <span id="fxValHighpass" class="fx-val">0%</span>
+        <main id="padGrid" class="grid"></main>
+
+        <div class="vu-bar-wrap">
+          <span class="vu-label">OUT</span>
+          <div id="vuMeter" class="vu-meter"></div>
+          <span id="vuPadName" class="vu-pad-name">---</span>
+        </div>
+      </section>
+
+      <!-- COLONNA CENTRALE: SAMPLE / SEQUENCE / PERFORM -->
+      <section class="panel col-center">
+        <!-- SCHEDA SAMPLE -->
+        <div id="sampleSection" class="center-view">
+          <div class="panel-header">
+            <span id="selectedLabel" class="screen-title">PAD: nessuno selezionato</span>
+            <div class="action-group">
+              <button id="importBtn" type="button" class="ctrl-btn cyan-btn">IMPORTA</button>
+              <button id="clearBtn" type="button" class="ctrl-btn danger-btn">SVUOTA</button>
+              <input id="fileInput" type="file" accept="audio/*" style="display:none;" />
+            </div>
           </div>
-          <input id="fxHighpass" class="fx-slider" data-fx="highpass" type="range" min="0" max="1" step="0.01" value="0" />
-        </div>
 
-        <div class="fx-card" data-fx-card="delay">
-          <div class="fx-head">
-            <span>DELAY</span>
-            <span id="fxValDelay" class="fx-val">0%</span>
+          <div class="wave-screen">
+            <canvas id="waveCanvas" width="800" height="220" class="wave-canvas"></canvas>
           </div>
-          <input id="fxDelay" class="fx-slider" data-fx="delay" type="range" min="0" max="1" step="0.01" value="0" />
-        </div>
 
-        <div class="fx-card" data-fx-card="drive">
-          <div class="fx-head">
-            <span>DRIVE</span>
-            <span id="fxValDrive" class="fx-val">0%</span>
+          <div class="trim-controls">
+            <label class="hw-slider-row">
+              <span class="tag-pill">START</span>
+              <input id="startRange" type="range" min="0" max="1" step="0.01" value="0" />
+              <span id="startVal" class="mono-val">0.00s</span>
+            </label>
+            <label class="hw-slider-row">
+              <span class="tag-pill">END</span>
+              <input id="endRange" type="range" min="0" max="1" step="0.01" value="1" />
+              <span id="endVal" class="mono-val">0.00s</span>
+            </label>
           </div>
-          <input id="fxDrive" class="fx-slider" data-fx="drive" type="range" min="0" max="1" step="0.01" value="0" />
         </div>
-      </div>
-    </section>
 
-    <main id="padGrid" class="grid"></main>
+        <!-- SCHEDA SEQUENCE -->
+        <div id="sequenceSection" class="center-view" style="display:none;">
+          <div class="panel-header">
+            <div class="seq-title-group">
+              <span class="screen-title">SEQUENCE LOOP</span>
+              <span id="beatLed" class="beat-led" title="Indicatore battito"></span>
+            </div>
+            <div class="action-group">
+              <button id="metroBtn" type="button" class="ctrl-btn">METRO: OFF</button>
+              <button id="playSeqBtn" type="button" class="ctrl-btn play-btn">PLAY</button>
+              <button id="recSeqBtn" type="button" class="ctrl-btn rec-btn">REC LOOP: OFF</button>
+              <button id="clearSeqBtn" type="button" class="ctrl-btn">PULISCI</button>
+            </div>
+          </div>
 
-    <nav class="bottombar">
-      <button class="tab-btn active" data-tab="sample">SAMPLE</button>
-      <button class="tab-btn" data-tab="sequence">SEQUENCE</button>
-      <button class="tab-btn" data-tab="perform">PERFORM</button>
-    </nav>
+          <div class="seq-body">
+            <div class="seq-screen">
+              <div class="seq-big-stat">
+                <span class="readout-label">POSIZIONE</span>
+                <span id="seqStepLabel" class="seq-big-val">STEP: -- / --</span>
+              </div>
+              <div class="seq-big-stat">
+                <span class="readout-label">COLPI REGISTRATI</span>
+                <span id="seqEventsLabel" class="seq-big-val">EVENTI: 0</span>
+              </div>
+            </div>
+
+            <div class="trim-controls">
+              <label class="hw-slider-row">
+                <span class="tag-pill">BPM</span>
+                <input id="bpmRange" type="range" min="60" max="180" step="1" value="120" />
+                <span id="bpmVal" class="mono-val">120</span>
+              </label>
+              <label class="hw-slider-row">
+                <span class="tag-pill">BARS</span>
+                <input id="barsRange" type="range" min="1" max="8" step="1" value="2" />
+                <span id="barsVal" class="mono-val">2 bar</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- SCHEDA PERFORM (FADER VERTICALI) -->
+        <div id="performSection" class="center-view" style="display:none;">
+          <div class="panel-header">
+            <span class="screen-title" style="color:#a78bfa;">PERFORM LIVE FX</span>
+            <div class="action-group">
+              <button id="holdFxBtn" type="button" class="ctrl-btn">HOLD: OFF</button>
+              <button id="resetFxBtn" type="button" class="ctrl-btn danger-btn">RESET FX</button>
+            </div>
+          </div>
+
+          <div class="fx-faders-grid">
+            <div class="vfader-channel" data-fx-card="lowpass">
+              <span id="fxValLowpass" class="vfader-val">0%</span>
+              <div class="vfader-track" data-vfader="fx" data-fx="lowpass" data-min="0" data-max="1" data-default="0">
+                <div class="vfader-fill" style="height: 0%;"></div>
+                <div class="vfader-thumb" style="bottom: 0%;"></div>
+              </div>
+              <span class="vfader-label">LOWPASS</span>
+            </div>
+
+            <div class="vfader-channel" data-fx-card="highpass">
+              <span id="fxValHighpass" class="vfader-val">0%</span>
+              <div class="vfader-track" data-vfader="fx" data-fx="highpass" data-min="0" data-max="1" data-default="0">
+                <div class="vfader-fill" style="height: 0%;"></div>
+                <div class="vfader-thumb" style="bottom: 0%;"></div>
+              </div>
+              <span class="vfader-label">HIGHPASS</span>
+            </div>
+
+            <div class="vfader-channel" data-fx-card="delay">
+              <span id="fxValDelay" class="vfader-val">0%</span>
+              <div class="vfader-track" data-vfader="fx" data-fx="delay" data-min="0" data-max="1" data-default="0">
+                <div class="vfader-fill" style="height: 0%;"></div>
+                <div class="vfader-thumb" style="bottom: 0%;"></div>
+              </div>
+              <span class="vfader-label">DELAY</span>
+            </div>
+
+            <div class="vfader-channel" data-fx-card="drive">
+              <span id="fxValDrive" class="vfader-val">0%</span>
+              <div class="vfader-track" data-vfader="fx" data-fx="drive" data-min="0" data-max="1" data-default="0">
+                <div class="vfader-fill" style="height: 0%;"></div>
+                <div class="vfader-thumb" style="bottom: 0%;"></div>
+              </div>
+              <span class="vfader-label">DRIVE</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- COLONNA DESTRA: CONTROLLI HARDWARE PAD SELEZIONATO -->
+      <aside class="panel col-controls">
+        <div class="panel-header">
+          <span class="screen-title">PAD CTRL</span>
+        </div>
+
+        <div class="pad-fader-wrap">
+          <span class="vfader-label">VOLUME</span>
+          <div id="volFaderTrack" class="vfader-track tall-fader" data-vfader="vol" data-min="0" data-max="1.5" data-default="1" title="Trascina su/giù (doppio clic per 100%)">
+            <div id="volFaderFill" class="vfader-fill cyan-fill" style="height: 66.6%;"></div>
+            <div id="volFaderThumb" class="vfader-thumb" style="bottom: 66.6%;"></div>
+          </div>
+          <span id="volVal" class="vfader-val">100%</span>
+        </div>
+
+        <div class="switches-wrap">
+          <div class="switch-row">
+            <span class="switch-label">REVERSE</span>
+            <button id="revBtn" type="button" class="pill-switch" aria-pressed="false">
+              <span class="pill-knob"></span>
+            </button>
+          </div>
+          <div class="switch-row">
+            <span class="switch-label">LOOP</span>
+            <button id="loopBtn" type="button" class="pill-switch" aria-pressed="false">
+              <span class="pill-knob"></span>
+            </button>
+          </div>
+        </div>
+      </aside>
+    </div>
   </div>
 
   <!-- MODALE MANUALE COMPLETO -->
@@ -148,34 +216,35 @@
       <div class="modal-header">
         <div>
           <div class="modal-title">MANUALE — GIRLONI'S SOUND</div>
-          <div class="modal-sub">Guida rapida ai controlli, stati dei pulsanti e legenda LED</div>
+          <div class="modal-sub">Guida rapida ai controlli hardware, fader verticali e legenda LED</div>
         </div>
         <button id="closeHelpBtn" type="button" class="close-btn">CHIUDI ✕</button>
       </div>
 
       <div class="modal-body">
-        <h3>1. Legenda Colori, LED e Badge sui Pad</h3>
+        <h3>1. Legenda Pad Gommati e LED</h3>
         <ul class="legend-list">
-          <li><span class="dot idle-dot"></span><strong>Pad grigio scuro (LED spento):</strong> il pad è vuoto. Tienilo premuto per almeno 0,3s per registrare dal microfono oppure selezionalo e premi <b>IMPORTA</b>.</li>
-          <li><span class="dot violet-dot"></span><strong>Pad con bordo/LED viola:</strong> contiene un sample salvato in IndexedDB. Toccalo per suonarlo.</li>
-          <li><span class="dot cyan-dot"></span><strong>Bordo ciano:</strong> è il pad attualmente selezionato nell'editor (START, END, VOL, LOOP, REV, IMPORTA o SVUOTA agiscono su di lui).</li>
-          <li><span class="dot bright-violet-dot"></span><strong>Pad acceso pieno viola con bagliore:</strong> il sample è in riproduzione in questo momento (se ha <b>LOOP: ON</b>, toccarlo di nuovo lo ferma).</li>
-          <li><span class="dot red-dot"></span><strong>Pad rosso acceso brillante:</strong> registrazione microfono attiva. Rilascia il dito/mouse per salvare il suono.</li>
-          <li><strong>Mini-badge <code>LOOP</code> (ciano) / <code>REV</code> (viola) sul pad:</strong> ti mostrano subito dalla griglia quali pad hanno il loop continuo o la riproduzione al contrario attivi.</li>
+          <li><span class="dot idle-dot"></span><strong>Pad opaco scuro (LED spento):</strong> pad vuoto. Tienilo premuto per 0,3s per registrare dal microfono oppure selezionalo e premi <b>IMPORTA</b>.</li>
+          <li><span class="dot violet-dot"></span><strong>Pad con bordo neon acceso:</strong> contiene un sample salvato in IndexedDB. Toccalo per suonarlo.</li>
+          <li><span class="dot cyan-dot"></span><strong>Bordo ciano brillante:</strong> è il pad attualmente selezionato (la forma d'onda al centro e i controlli a destra agiscono su di lui).</li>
+          <li><span class="dot bright-violet-dot"></span><strong>Pad illuminato pieno:</strong> il sample è in riproduzione ora (se <b>LOOP</b> è attivo, toccarlo di nuovo lo ferma).</li>
+          <li><span class="dot red-dot"></span><strong>Pad rosso brillante:</strong> registrazione microfono in corso. Rilascia per salvare.</li>
+          <li><strong>Mini-badge <code>LOOP</code> / <code>REV</code>:</strong> visibili direttamente sul pad per sapere al volo quali suoni sono in ciclo o al contrario.</li>
         </ul>
 
-        <h3>2. Come Capire Se un Pulsante È Attivo o Spento</h3>
+        <h3>2. Fader Verticali e Switch a Pillola</h3>
         <ul class="legend-list">
-          <li><strong>Pulsanti SPENTI / INATTIVI:</strong> sfondo scuro <code>#090a0f</code>, testo grigio opaco, bordo sottile, scritta <code>OFF</code>.</li>
-          <li><strong>Pulsanti ACCESI / ATTIVI:</strong> sfondo colorato pieno (ciano, viola, arancio o rosso), testo scuro o bianco ad alto contrasto, bagliore esterno e scritta <code>ON</code> o stato corrente (es. <code>STOP</code> quando sta suonando).</li>
-          <li><strong>■ STOP ALL (in alto a destra):</strong> ferma immediatamente tutti i pad in loop e il sequencer con un solo clic.</li>
+          <li><strong>Fader verticale VOLUME (a destra):</strong> trascina su/giù per regolare il volume del pad selezionato in tempo reale. Doppio clic/tap per tornare al 100%.</li>
+          <li><strong>Switch a pillola LOOP e REVERSE:</strong> quando la pillola è illuminata e spostata a destra, l'opzione è attiva.</li>
+          <li><strong>VU Meter LED (sotto i pad):</strong> mostra in tempo reale il livello audio in uscita dal Master Bus.</li>
+          <li><strong>■ STOP ALL (in alto a destra):</strong> ferma subito tutti i pad in loop e il sequencer.</li>
         </ul>
 
-        <h3>3. Flusso di Lavoro Rapido</h3>
+        <h3>3. Flusso di Lavoro (SAMPLE / SEQUENCE / PERFORM)</h3>
         <ul class="legend-list">
-          <li><strong>Campionare, tagliare e bilanciare:</strong> tieni premuto un pad vuoto per registrare, poi regola <b>START</b>, <b>END</b> (bloccati in automatico per non incrociarsi mai) e <b>VOL</b> (funziona in tempo reale anche mentre il pad è in loop). Una testina luminosa scorre sull'onda per mostrarti dove si trova il suono.</li>
-          <li><strong>Sequence Loop e Metronomo:</strong> imposta <b>BPM</b> e <b>BATTUTE</b>, attiva <b>METRO: ON</b> se vuoi il click a tempo (il LED lampeggia arancione sul primo battito e ciano sugli altri), poi premi <b>REC LOOP: ON</b> e suona i pad a tempo.</li>
-          <li><strong>Perform Live FX:</strong> usa i 4 slider (<b>LOWPASS</b>, <b>HIGHPASS</b>, <b>DELAY</b>, <b>DRIVE</b>) per effettare tutti i suoni dal vivo. Con <b>HOLD: OFF</b> l'effetto si azzera appena lasci lo slider; con <b>HOLD: ON</b> resta bloccato finché non lo abbassi o premi <b>RESET FX</b>.</li>
+          <li><strong>SAMPLE:</strong> registra o importa, poi taglia con <b>START</b> e <b>END</b> seguendo la testina luminosa sull'onda.</li>
+          <li><strong>SEQUENCE:</strong> imposta <b>BPM</b> e <b>BARS</b>, attiva <b>METRO: ON</b> se vuoi il click a tempo, poi premi <b>REC LOOP: ON</b> e suona i pad a sinistra.</li>
+          <li><strong>PERFORM:</strong> trascina su/giù i 4 fader verticali (<b>LOWPASS</b>, <b>HIGHPASS</b>, <b>DELAY</b>, <b>DRIVE</b>). Con <b>HOLD: OFF</b> tornano a 0% appena li lasci; con <b>HOLD: ON</b> restano bloccati.</li>
         </ul>
       </div>
     </div>
