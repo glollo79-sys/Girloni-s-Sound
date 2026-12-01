@@ -14,6 +14,7 @@
         <span id="bankBadge" class="badge">BANK A</span>
       </div>
       <div class="banks" id="bankButtons">
+        <button id="stopAllBtn" type="button" class="stop-all-btn" title="Ferma tutti i pad e il sequencer">■ STOP ALL</button>
         <button data-bank="A" class="bank-btn active">A</button>
         <button data-bank="B" class="bank-btn">B</button>
         <button data-bank="C" class="bank-btn">C</button>
@@ -49,7 +50,7 @@
         </label>
         <label class="slider-row">
           <span>VOL</span>
-          <input id="volRange" type="range" min="0" max="1.2" step="0.05" value="1" />
+          <input id="volRange" type="range" min="0" max="1.5" step="0.01" value="1" />
           <span id="volVal">100%</span>
         </label>
       </div>
@@ -125,11 +126,12 @@
         <ul class="legend-list">
           <li><strong>Pulsanti SPENTI / INATTIVI:</strong> sfondo scuro <code>#090a0f</code>, testo grigio opaco, bordo sottile, scritta <code>OFF</code>.</li>
           <li><strong>Pulsanti ACCESI / ATTIVI:</strong> sfondo colorato pieno (ciano, viola, arancio o rosso), testo scuro o bianco ad alto contrasto, bagliore esterno e scritta <code>ON</code> o stato corrente (es. <code>STOP</code> quando sta suonando).</li>
+          <li><strong>■ STOP ALL (in alto a destra):</strong> ferma immediatamente tutti i pad in loop e il sequencer con un solo clic.</li>
         </ul>
 
         <h3>3. Flusso di Lavoro Rapido</h3>
         <ul class="legend-list">
-          <li><strong>Campionare, tagliare e bilanciare:</strong> tieni premuto un pad vuoto per registrare, poi regola <b>START</b>, <b>END</b> e <b>VOL</b> (il volume del singolo pad). Un Limiter sul Master Bus evita distorsioni quando suoni più pad insieme.</li>
+          <li><strong>Campionare, tagliare e bilanciare:</strong> tieni premuto un pad vuoto per registrare, poi regola <b>START</b>, <b>END</b> e <b>VOL</b> (funziona in tempo reale anche mentre il pad è in loop). Un Limiter sul Master Bus evita distorsioni quando suoni più pad insieme.</li>
           <li><strong>Loop e Reverse:</strong> seleziona un pad e attiva <b>LOOP: ON</b> per mandarlo in ciclo continuo oppure <b>REV: ON</b> per riprodurlo al contrario.</li>
           <li><strong>Sequence Loop:</strong> imposta <b>BPM</b> e <b>BATTUTE</b>, premi <b>REC LOOP: ON</b> e suona i pad a tempo per registrare il loop. Premi <b>PLAY / STOP</b> per avviarlo o fermarlo e <b>PULISCI</b> per azzerare gli eventi.</li>
         </ul>
