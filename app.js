@@ -51,6 +51,10 @@ const loopBtnEl = document.getElementById("loopBtn");
 const revBtnEl = document.getElementById("revBtn");
 const fileInputEl = document.getElementById("fileInput");
 
+const exportKitBtnEl = document.getElementById("exportKitBtn");
+const importKitBtnEl = document.getElementById("importKitBtn");
+const kitFileInputEl = document.getElementById("kitFileInput");
+
 const vuMeterEl = document.getElementById("vuMeter");
 const vuPadNameEl = document.getElementById("vuPadName");
 const topBpmValEl = document.getElementById("topBpmVal");
@@ -106,6 +110,76 @@ function initVuMeter() {
   };
   requestAnimationFrame(updateVu);
 }
+
+// EXPORT / IMPORT KIT (.JSON)
+exportKitBtnEl.addEventListener("click", () => {
+  const payload = {
+    app: "GIRLONI'S SOUND",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    pads: padsData,
+    seq: seqState,
+  };
+  const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const stamp = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `girlonis-sound-kit-${stamp}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+});
+
+importKitBtnEl.addEventListener("click", () => {
+  kitFileInputEl.click();
+});
+
+kitFileInputEl.addEventListener("change", (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      if (!parsed || typeof parsed.pads !== "object") {
+        alert("File kit non valido.");
+        return;
+      }
+
+      window.GirloniAudio.stopAll();
+      stopSequencer();
+      stopPlayheadLoop();
+
+      // Svuota cache audio precedente
+      Object.keys(padsData).forEach((k) => window.GirloniAudio.clearCache(k));
+
+      padsData = parsed.pads || {};
+      seqState =
+        parsed.seq && Array.isArray(parsed.seq.events)
+          ? {
+              bpm: parsed.seq.bpm || 120,
+              bars: parsed.seq.bars || 2,
+              events: parsed.seq.events,
+            }
+          : { bpm: 120, bars: 2, events: [] };
+
+      await window.GirloniStorage.savePads(padsData);
+      await window.GirloniStorage.saveSeq(seqState);
+
+      selectedKey = Object.keys(padsData)[0] || null;
+      updateSeqUi();
+      await syncEditor();
+      renderGrid();
+      alert("Kit caricato correttamente!");
+    } catch (err) {
+      alert("Errore durante il caricamento del file kit.");
+    }
+  };
+  reader.readAsText(file);
+  kitFileInputEl.value = "";
+});
 
 // SELECT MODE TOGGLE
 function updateSelectModeUi() {
@@ -495,7 +569,6 @@ async function handlePressStart(padNum) {
   await syncEditor();
   renderGrid();
 
-  // In modalità SELECT: seleziona in silenzio senza suonare né registrare
   if (isSelectMode) return;
 
   if (padsData[key]) {
