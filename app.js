@@ -1,5 +1,6 @@
 const PADS_PER_BANK = 16;
 const LONG_PRESS_MS = 300;
+const MIN_SLICE_GAP = 0.05;
 
 let mediaStream = null;
 let mediaRecorder = null;
@@ -17,9 +18,11 @@ let seqState = { bpm: 120, bars: 2, events: [] };
 
 let isSeqPlaying = false;
 let isSeqRecording = false;
+let isMetroOn = false;
 let seqLoopStartTime = 0;
 let seqTimer = null;
 let lastTriggeredStep = -1;
+let beatLedTimeout = null;
 
 const padGridEl = document.getElementById("padGrid");
 const bankBadgeEl = document.getElementById("bankBadge");
@@ -46,6 +49,8 @@ const sampleSectionEl = document.getElementById("sampleSection");
 const sequenceSectionEl = document.getElementById("sequenceSection");
 const performSectionEl = document.getElementById("performSection");
 
+const metroBtnEl = document.getElementById("metroBtn");
+const beatLedEl = document.getElementById("beatLed");
 const playSeqBtnEl = document.getElementById("playSeqBtn");
 const recSeqBtnEl = document.getElementById("recSeqBtn");
 const clearSeqBtnEl = document.getElementById("clearSeqBtn");
@@ -289,6 +294,7 @@ loopBtnEl.addEventListener("click", async () => {
   }
   await window.GirloniStorage.savePads(padsData);
   updateToggleButtonsUi();
+  renderGrid();
 });
 
 revBtnEl.addEventListener("click", async () => {
@@ -297,26 +303,45 @@ revBtnEl.addEventListener("click", async () => {
   padsData[selectedKey].reverse = !padsData[selectedKey].reverse;
   await window.GirloniStorage.savePads(padsData);
   await syncEditor();
+  renderGrid();
 });
 
 startRangeEl.addEventListener("input", async () => {
   if (!selectedKey || !padsData[selectedKey]) return;
-  const val = parseFloat(startRangeEl.value);
-  padsData[selectedKey].start = val;
+  const item = padsData[selectedKey];
+  const buf = await window.GirloniAudio.getAudioBuffer(selectedKey, item.wavDataUrl, Boolean(item.reverse));
+  const currentEnd = item.end ?? buf.duration;
+  const maxStart = Math.max(0, currentEnd - MIN_SLICE_GAP);
+
+  let val = parseFloat(startRangeEl.value);
+  if (val > maxStart) {
+    val = maxStart;
+    startRangeEl.value = val;
+  }
+
+  item.start = val;
   startValEl.textContent = `${val.toFixed(2)}s`;
   await window.GirloniStorage.savePads(padsData);
-  const buf = await window.GirloniAudio.getAudioBuffer(selectedKey, padsData[selectedKey].wavDataUrl, Boolean(padsData[selectedKey].reverse));
-  drawWaveform(buf, val, padsData[selectedKey].end ?? buf.duration);
+  drawWaveform(buf, val, currentEnd);
 });
 
 endRangeEl.addEventListener("input", async () => {
   if (!selectedKey || !padsData[selectedKey]) return;
-  const val = parseFloat(endRangeEl.value);
-  padsData[selectedKey].end = val;
+  const item = padsData[selectedKey];
+  const buf = await window.GirloniAudio.getAudioBuffer(selectedKey, item.wavDataUrl, Boolean(item.reverse));
+  const currentStart = item.start ?? 0;
+  const minEnd = Math.min(buf.duration, currentStart + MIN_SLICE_GAP);
+
+  let val = parseFloat(endRangeEl.value);
+  if (val < minEnd) {
+    val = minEnd;
+    endRangeEl.value = val;
+  }
+
+  item.end = val;
   endValEl.textContent = `${val.toFixed(2)}s`;
   await window.GirloniStorage.savePads(padsData);
-  const buf = await window.GirloniAudio.getAudioBuffer(selectedKey, padsData[selectedKey].wavDataUrl, Boolean(padsData[selectedKey].reverse));
-  drawWaveform(buf, padsData[selectedKey].start ?? 0, val);
+  drawWaveform(buf, currentStart, val);
 });
 
 volRangeEl.addEventListener("input", async () => {
@@ -364,12 +389,26 @@ stopAllBtnEl.addEventListener("click", () => {
   document.querySelectorAll(".pad.playing").forEach((el) => el.classList.remove("playing"));
 });
 
+function flashBeatLed(isAccent) {
+  if (!beatLedEl) return;
+  beatLedEl.classList.remove("flash", "accent");
+  void beatLedEl.offsetWidth;
+  beatLedEl.classList.add(isAccent ? "accent" : "flash");
+  if (beatLedTimeout) clearTimeout(beatLedTimeout);
+  beatLedTimeout = setTimeout(() => {
+    beatLedEl.classList.remove("flash", "accent");
+  }, 110);
+}
+
 function updateSeqUi() {
   bpmRangeEl.value = seqState.bpm;
   barsRangeEl.value = seqState.bars;
   bpmValEl.textContent = `${seqState.bpm}`;
   barsValEl.textContent = `${seqState.bars} bar`;
   seqEventsLabelEl.textContent = `EVENTI: ${seqState.events.length}`;
+
+  metroBtnEl.textContent = `METRO: ${isMetroOn ? "ON" : "OFF"}`;
+  metroBtnEl.classList.toggle("is-on-violet", isMetroOn);
 
   playSeqBtnEl.textContent = isSeqPlaying ? "STOP" : "PLAY";
   playSeqBtnEl.classList.toggle("is-on-orange", isSeqPlaying);
@@ -391,6 +430,16 @@ function tickSequencer() {
 
   if (currentStep !== lastTriggeredStep) {
     lastTriggeredStep = currentStep;
+
+    // Battito sui quarti (step 0, 4, 8, 12...)
+    if (currentStep % 4 === 0) {
+      const isAccent = currentStep % 16 === 0;
+      flashBeatLed(isAccent);
+      if (isMetroOn) {
+        window.GirloniAudio.playMetronomeClick(isAccent);
+      }
+    }
+
     seqState.events
       .filter((ev) => ev.step === currentStep)
       .forEach((ev) => {
@@ -419,9 +468,18 @@ function stopSequencer() {
     cancelAnimationFrame(seqTimer);
     seqTimer = null;
   }
+  if (beatLedEl) {
+    beatLedEl.classList.remove("flash", "accent");
+  }
   seqStepLabelEl.textContent = "STEP: -- / --";
   updateSeqUi();
 }
+
+metroBtnEl.addEventListener("click", () => {
+  window.GirloniAudio.ensureContext();
+  isMetroOn = !isMetroOn;
+  updateSeqUi();
+});
 
 playSeqBtnEl.addEventListener("click", () => {
   if (isSeqPlaying) stopSequencer();
@@ -501,12 +559,22 @@ function renderGrid() {
     btn.className = `pad ${hasSample ? "loaded" : ""} ${selectedKey === key ? "selected" : ""} ${isPlaying ? "playing" : ""}`;
     btn.dataset.padKey = key;
 
+    const badgesHtml = hasSample
+      ? `<div class="pad-badges">
+          ${item.loop ? '<span class="pad-badge loop-badge">LOOP</span>' : ""}
+          ${item.reverse ? '<span class="pad-badge rev-badge">REV</span>' : ""}
+        </div>`
+      : "";
+
     btn.innerHTML = `
       <div class="pad-top">
         <span class="pad-num">${i}</span>
         <span class="led"></span>
       </div>
-      <span class="pad-label">${hasSample ? (item.name || key) : "VUOTO"}</span>
+      <div class="pad-footer">
+        <span class="pad-label">${hasSample ? (item.name || key) : "VUOTO"}</span>
+        ${badgesHtml}
+      </div>
     `;
 
     btn.addEventListener("mousedown", () => handlePressStart(i));
