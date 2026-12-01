@@ -12,6 +12,7 @@ let isRecording = false;
 let activeBank = "A";
 let activeTab = "sample";
 let selectedKey = null;
+let currentSelectedBuffer = null;
 
 let padsData = {};
 let seqState = { bpm: 120, bars: 2, events: [] };
@@ -23,6 +24,7 @@ let seqLoopStartTime = 0;
 let seqTimer = null;
 let lastTriggeredStep = -1;
 let beatLedTimeout = null;
+let playheadRaf = null;
 
 const padGridEl = document.getElementById("padGrid");
 const bankBadgeEl = document.getElementById("bankBadge");
@@ -61,6 +63,37 @@ const barsValEl = document.getElementById("barsVal");
 const seqStepLabelEl = document.getElementById("seqStepLabel");
 const seqEventsLabelEl = document.getElementById("seqEventsLabel");
 
+function startPlayheadLoop() {
+  if (playheadRaf) return;
+  const tick = () => {
+    if (!selectedKey || !currentSelectedBuffer || !padsData[selectedKey]) {
+      playheadRaf = null;
+      return;
+    }
+
+    const item = padsData[selectedKey];
+    const start = item.start ?? 0;
+    const end = item.end ?? currentSelectedBuffer.duration;
+    const playheadSec = window.GirloniAudio.getPadPlayhead(selectedKey);
+
+    drawWaveform(currentSelectedBuffer, start, end, playheadSec);
+
+    if (playheadSec !== null) {
+      playheadRaf = requestAnimationFrame(tick);
+    } else {
+      playheadRaf = null;
+    }
+  };
+  playheadRaf = requestAnimationFrame(tick);
+}
+
+function stopPlayheadLoop() {
+  if (playheadRaf) {
+    cancelAnimationFrame(playheadRaf);
+    playheadRaf = null;
+  }
+}
+
 async function playSample(key, { recordToSeq = false } = {}) {
   const item = padsData[key];
   if (!item || !item.wavDataUrl) return;
@@ -69,10 +102,22 @@ async function playSample(key, { recordToSeq = false } = {}) {
   const started = await window.GirloniAudio.playPad(key, item, () => {
     const currentEl = document.querySelector(`[data-pad-key="${key}"]`);
     if (currentEl) currentEl.classList.remove("playing");
+    if (selectedKey === key && currentSelectedBuffer && padsData[key]) {
+      drawWaveform(
+        currentSelectedBuffer,
+        padsData[key].start ?? 0,
+        padsData[key].end ?? currentSelectedBuffer.duration,
+        null
+      );
+    }
   });
 
   if (el) {
     el.classList.toggle("playing", started);
+  }
+
+  if (started && selectedKey === key) {
+    startPlayheadLoop();
   }
 
   if (started && recordToSeq && isSeqPlaying && isSeqRecording) {
@@ -87,7 +132,7 @@ async function playSample(key, { recordToSeq = false } = {}) {
   }
 }
 
-function drawWaveform(buffer, startSec = 0, endSec = 0) {
+function drawWaveform(buffer, startSec = 0, endSec = 0, playheadSec = null) {
   const ctx = waveCanvasEl.getContext("2d");
   const dpr = window.devicePixelRatio || 1;
   const width = waveCanvasEl.clientWidth || 300;
@@ -107,10 +152,20 @@ function drawWaveform(buffer, startSec = 0, endSec = 0) {
   const step = Math.max(1, Math.floor(data.length / width));
   const mid = height / 2;
 
-  ctx.strokeStyle = "#8b5cf6";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
+  const startX = buffer.duration > 0 ? (startSec / buffer.duration) * width : 0;
+  const endX = buffer.duration > 0 ? (endSec / buffer.duration) * width : width;
+  const playX =
+    playheadSec !== null && buffer.duration > 0
+      ? (playheadSec / buffer.duration) * width
+      : null;
 
+  // Sfondo leggermente illuminato nella zona già percorsa dalla testina
+  if (playX !== null && playX > startX) {
+    ctx.fillStyle = "rgba(6, 182, 212, 0.14)";
+    ctx.fillRect(startX, 0, Math.min(endX, playX) - startX, height);
+  }
+
+  // Disegno onda: parte già percorsa più brillante (ciano/bianco), resto viola
   for (let x = 0; x < width; x++) {
     let min = 1.0;
     let max = -1.0;
@@ -120,19 +175,23 @@ function drawWaveform(buffer, startSec = 0, endSec = 0) {
       if (v < min) min = v;
       if (v > max) max = v;
     }
+
+    const isLit = playX !== null && x >= startX && x <= playX;
+    ctx.strokeStyle = isLit ? "#22d3ee" : "#8b5cf6";
+    ctx.lineWidth = isLit ? 1.8 : 1.5;
+    ctx.beginPath();
     ctx.moveTo(x, mid + min * mid * 0.9);
     ctx.lineTo(x, mid + max * mid * 0.9);
+    ctx.stroke();
   }
-  ctx.stroke();
 
   if (buffer.duration > 0) {
-    const startX = (startSec / buffer.duration) * width;
-    const endX = (endSec / buffer.duration) * width;
-
+    // Zone tagliate oscurate
     ctx.fillStyle = "rgba(9, 10, 15, 0.65)";
     ctx.fillRect(0, 0, Math.max(0, startX), height);
     ctx.fillRect(Math.min(width, endX), 0, Math.max(0, width - endX), height);
 
+    // Linee di taglio START / END
     ctx.strokeStyle = "#06b6d4";
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -141,6 +200,20 @@ function drawWaveform(buffer, startSec = 0, endSec = 0) {
     ctx.moveTo(endX, 0);
     ctx.lineTo(endX, height);
     ctx.stroke();
+
+    // Testina luminosa (Playhead) in tempo reale
+    if (playX !== null) {
+      ctx.save();
+      ctx.strokeStyle = "#ffffff";
+      ctx.shadowColor = "#22d3ee";
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(playX, 0);
+      ctx.lineTo(playX, height);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 }
 
@@ -252,8 +325,10 @@ function updateToggleButtonsUi() {
 
 async function syncEditor() {
   updateToggleButtonsUi();
+  stopPlayheadLoop();
 
   if (!selectedKey || !padsData[selectedKey]) {
+    currentSelectedBuffer = null;
     selectedLabelEl.textContent = selectedKey ? `PAD: ${selectedKey} (vuoto)` : "PAD: nessuno selezionato";
     startRangeEl.value = 0;
     endRangeEl.value = 1;
@@ -267,6 +342,8 @@ async function syncEditor() {
 
   const item = padsData[selectedKey];
   const buf = await window.GirloniAudio.getAudioBuffer(selectedKey, item.wavDataUrl, Boolean(item.reverse));
+  currentSelectedBuffer = buf;
+
   const dur = buf.duration;
   const start = item.start ?? 0;
   const end = item.end ?? dur;
@@ -281,7 +358,12 @@ async function syncEditor() {
   startValEl.textContent = `${start.toFixed(2)}s`;
   endValEl.textContent = `${end.toFixed(2)}s`;
   volValEl.textContent = `${Math.round(vol * 100)}%`;
-  drawWaveform(buf, start, end);
+
+  const playheadSec = window.GirloniAudio.getPadPlayhead(selectedKey);
+  drawWaveform(buf, start, end, playheadSec);
+  if (playheadSec !== null) {
+    startPlayheadLoop();
+  }
 }
 
 loopBtnEl.addEventListener("click", async () => {
@@ -322,7 +404,7 @@ startRangeEl.addEventListener("input", async () => {
   item.start = val;
   startValEl.textContent = `${val.toFixed(2)}s`;
   await window.GirloniStorage.savePads(padsData);
-  drawWaveform(buf, val, currentEnd);
+  drawWaveform(buf, val, currentEnd, window.GirloniAudio.getPadPlayhead(selectedKey));
 });
 
 endRangeEl.addEventListener("input", async () => {
@@ -341,7 +423,7 @@ endRangeEl.addEventListener("input", async () => {
   item.end = val;
   endValEl.textContent = `${val.toFixed(2)}s`;
   await window.GirloniStorage.savePads(padsData);
-  drawWaveform(buf, currentStart, val);
+  drawWaveform(buf, currentStart, val, window.GirloniAudio.getPadPlayhead(selectedKey));
 });
 
 volRangeEl.addEventListener("input", async () => {
@@ -386,7 +468,16 @@ clearBtnEl.addEventListener("click", async () => {
 stopAllBtnEl.addEventListener("click", () => {
   window.GirloniAudio.stopAll();
   stopSequencer();
+  stopPlayheadLoop();
   document.querySelectorAll(".pad.playing").forEach((el) => el.classList.remove("playing"));
+  if (selectedKey && currentSelectedBuffer && padsData[selectedKey]) {
+    drawWaveform(
+      currentSelectedBuffer,
+      padsData[selectedKey].start ?? 0,
+      padsData[selectedKey].end ?? currentSelectedBuffer.duration,
+      null
+    );
+  }
 });
 
 function flashBeatLed(isAccent) {
@@ -407,8 +498,10 @@ function updateSeqUi() {
   barsValEl.textContent = `${seqState.bars} bar`;
   seqEventsLabelEl.textContent = `EVENTI: ${seqState.events.length}`;
 
-  metroBtnEl.textContent = `METRO: ${isMetroOn ? "ON" : "OFF"}`;
-  metroBtnEl.classList.toggle("is-on-violet", isMetroOn);
+  if (metroBtnEl) {
+    metroBtnEl.textContent = `METRO: ${isMetroOn ? "ON" : "OFF"}`;
+    metroBtnEl.classList.toggle("is-on-violet", isMetroOn);
+  }
 
   playSeqBtnEl.textContent = isSeqPlaying ? "STOP" : "PLAY";
   playSeqBtnEl.classList.toggle("is-on-orange", isSeqPlaying);
@@ -431,7 +524,6 @@ function tickSequencer() {
   if (currentStep !== lastTriggeredStep) {
     lastTriggeredStep = currentStep;
 
-    // Battito sui quarti (step 0, 4, 8, 12...)
     if (currentStep % 4 === 0) {
       const isAccent = currentStep % 16 === 0;
       flashBeatLed(isAccent);
@@ -475,11 +567,13 @@ function stopSequencer() {
   updateSeqUi();
 }
 
-metroBtnEl.addEventListener("click", () => {
-  window.GirloniAudio.ensureContext();
-  isMetroOn = !isMetroOn;
-  updateSeqUi();
-});
+if (metroBtnEl) {
+  metroBtnEl.addEventListener("click", () => {
+    window.GirloniAudio.ensureContext();
+    isMetroOn = !isMetroOn;
+    updateSeqUi();
+  });
+}
 
 playSeqBtnEl.addEventListener("click", () => {
   if (isSeqPlaying) stopSequencer();
