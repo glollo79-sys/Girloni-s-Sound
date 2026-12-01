@@ -76,6 +76,13 @@
     return Boolean(activeVoices[key]);
   }
 
+  function setPadVolume(key, volume) {
+    const voice = activeVoices[key];
+    if (!voice || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    voice.gainNode.gain.setTargetAtTime(volume, now, 0.015);
+  }
+
   function stopPad(key) {
     const voice = activeVoices[key];
     if (!voice) return;
@@ -87,6 +94,12 @@
       voice.source.stop(now + 0.02);
     } catch {}
     delete activeVoices[key];
+  }
+
+  function stopAll() {
+    Object.keys(activeVoices).forEach((key) => {
+      stopPad(key);
+    });
   }
 
   async function playPad(key, item, onEnded) {
@@ -146,7 +159,9 @@
     getAudioBuffer,
     clearCache,
     isPlaying,
+    setPadVolume,
     playPad,
     stopPad,
+    stopAll,
   };
 })();
