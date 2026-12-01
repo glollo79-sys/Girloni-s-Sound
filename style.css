@@ -226,6 +226,17 @@ body {
   align-items: center;
 }
 
+.editor-controls.three-cols {
+  grid-template-columns: 1fr 1fr 0.8fr;
+}
+
+@media (max-width: 720px) {
+  .editor-controls.three-cols {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+}
+
 .slider-row {
   display: flex;
   align-items: center;
