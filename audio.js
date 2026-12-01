@@ -76,6 +76,19 @@
     return Boolean(activeVoices[key]);
   }
 
+  // Restituisce la posizione corrente (in secondi) della testina per il pad che sta suonando
+  function getPadPlayhead(key) {
+    const voice = activeVoices[key];
+    if (!voice || !audioCtx) return null;
+    const elapsed = Math.max(0, audioCtx.currentTime - voice.startedAt);
+    const span = Math.max(0.02, voice.end - voice.start);
+    if (voice.loop) {
+      return voice.start + (elapsed % span);
+    }
+    if (elapsed >= span) return null;
+    return voice.start + elapsed;
+  }
+
   function setPadVolume(key, volume) {
     const voice = activeVoices[key];
     if (!voice || !audioCtx) return;
@@ -96,7 +109,6 @@
     gain.gain.exponentialRampToValueAtTime(isAccent ? 0.35 : 0.2, now + 0.002);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
 
-    // Collegato direttamente al limiter così resta sempre pulito
     osc.connect(gain);
     gain.connect(limiter);
 
@@ -127,7 +139,6 @@
     if (!item || !item.wavDataUrl) return false;
     ensureContext();
 
-    // Se il pad è già in loop, toccarlo di nuovo lo ferma
     if (item.loop && activeVoices[key]) {
       stopPad(key);
       if (onEnded) onEnded();
@@ -162,7 +173,14 @@
       source.start(0, start, duration);
     }
 
-    activeVoices[key] = { source, gainNode };
+    activeVoices[key] = {
+      source,
+      gainNode,
+      startedAt: now,
+      start,
+      end,
+      loop: Boolean(item.loop),
+    };
 
     source.onended = () => {
       if (activeVoices[key]?.source === source) {
@@ -180,6 +198,7 @@
     getAudioBuffer,
     clearCache,
     isPlaying,
+    getPadPlayhead,
     setPadVolume,
     playMetronomeClick,
     playPad,
