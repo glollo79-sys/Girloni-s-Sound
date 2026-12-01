@@ -1,6 +1,7 @@
 const PADS_PER_BANK = 16;
 const LONG_PRESS_MS = 300;
 const MIN_SLICE_GAP = 0.05;
+const VU_SEGMENTS = 20;
 
 let mediaStream = null;
 let mediaRecorder = null;
@@ -32,16 +33,22 @@ const bankBadgeEl = document.getElementById("bankBadge");
 const selectedLabelEl = document.getElementById("selectedLabel");
 const startRangeEl = document.getElementById("startRange");
 const endRangeEl = document.getElementById("endRange");
-const volRangeEl = document.getElementById("volRange");
 const startValEl = document.getElementById("startVal");
 const endValEl = document.getElementById("endVal");
 const volValEl = document.getElementById("volVal");
+const volFaderTrackEl = document.getElementById("volFaderTrack");
+const volFaderFillEl = document.getElementById("volFaderFill");
+const volFaderThumbEl = document.getElementById("volFaderThumb");
 const waveCanvasEl = document.getElementById("waveCanvas");
 const importBtnEl = document.getElementById("importBtn");
 const clearBtnEl = document.getElementById("clearBtn");
 const loopBtnEl = document.getElementById("loopBtn");
 const revBtnEl = document.getElementById("revBtn");
 const fileInputEl = document.getElementById("fileInput");
+
+const vuMeterEl = document.getElementById("vuMeter");
+const vuPadNameEl = document.getElementById("vuPadName");
+const topBpmValEl = document.getElementById("topBpmVal");
 
 const stopAllBtnEl = document.getElementById("stopAllBtn");
 const helpBtnEl = document.getElementById("helpBtn");
@@ -66,8 +73,162 @@ const seqEventsLabelEl = document.getElementById("seqEventsLabel");
 
 const holdFxBtnEl = document.getElementById("holdFxBtn");
 const resetFxBtnEl = document.getElementById("resetFxBtn");
-const fxSliders = document.querySelectorAll(".fx-slider");
 
+// VU METER INIT & LOOP
+const vuSegEls = [];
+function initVuMeter() {
+  vuMeterEl.innerHTML = "";
+  for (let i = 0; i < VU_SEGMENTS; i++) {
+    const seg = document.createElement("div");
+    seg.className = "vu-seg";
+    vuMeterEl.appendChild(seg);
+    vuSegEls.push(seg);
+  }
+
+  const updateVu = () => {
+    const level = window.GirloniAudio.getMasterLevel();
+    const litCount = Math.round(level * VU_SEGMENTS);
+    for (let i = 0; i < VU_SEGMENTS; i++) {
+      const seg = vuSegEls[i];
+      seg.classList.remove("on-low", "on-mid", "on-high");
+      if (i < litCount) {
+        if (i >= VU_SEGMENTS - 3) seg.classList.add("on-high");
+        else if (i >= VU_SEGMENTS - 7) seg.classList.add("on-mid");
+        else seg.classList.add("on-low");
+      }
+    }
+    requestAnimationFrame(updateVu);
+  };
+  requestAnimationFrame(updateVu);
+}
+
+// HELPER FADER VERTICALE
+function setVolFaderVisual(val) {
+  const min = 0;
+  const max = 1.5;
+  const pct = Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
+  volFaderFillEl.style.height = `${pct}%`;
+  volFaderThumbEl.style.bottom = `${pct}%`;
+  volValEl.textContent = `${Math.round(val * 100)}%`;
+}
+
+function bindVerticalFader(trackEl, { onChange, onRelease, onDoubleClick }) {
+  const min = parseFloat(trackEl.dataset.min || "0");
+  const max = parseFloat(trackEl.dataset.max || "1");
+  let dragging = false;
+
+  const calcValueFromEvent = (e) => {
+    const rect = trackEl.getBoundingClientRect();
+    const ratio = 1 - (e.clientY - rect.top) / rect.height;
+    const clamped = Math.max(0, Math.min(1, ratio));
+    return min + clamped * (max - min);
+  };
+
+  trackEl.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    dragging = true;
+    trackEl.setPointerCapture(e.pointerId);
+    onChange(calcValueFromEvent(e));
+  });
+
+  trackEl.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    onChange(calcValueFromEvent(e));
+  });
+
+  const endDrag = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    if (trackEl.hasPointerCapture(e.pointerId)) {
+      trackEl.releasePointerCapture(e.pointerId);
+    }
+    if (onRelease) onRelease();
+  };
+
+  trackEl.addEventListener("pointerup", endDrag);
+  trackEl.addEventListener("pointercancel", endDrag);
+
+  if (onDoubleClick) {
+    trackEl.addEventListener("dblclick", onDoubleClick);
+  }
+}
+
+// VOLUME VERTICAL FADER
+bindVerticalFader(volFaderTrackEl, {
+  onChange: async (val) => {
+    if (!selectedKey || !padsData[selectedKey]) return;
+    const rounded = Math.round(val * 100) / 100;
+    padsData[selectedKey].volume = rounded;
+    setVolFaderVisual(rounded);
+    window.GirloniAudio.setPadVolume(selectedKey, rounded);
+    await window.GirloniStorage.savePads(padsData);
+  },
+  onDoubleClick: async () => {
+    if (!selectedKey || !padsData[selectedKey]) return;
+    padsData[selectedKey].volume = 1;
+    setVolFaderVisual(1);
+    window.GirloniAudio.setPadVolume(selectedKey, 1);
+    await window.GirloniStorage.savePads(padsData);
+  },
+});
+
+// PERFORM FX VERTICAL FADERS
+function updateFxVisual(fxName, val) {
+  const pct = Math.max(0, Math.min(100, Math.round(val * 100)));
+  const valId = `fxVal${fxName.charAt(0).toUpperCase() + fxName.slice(1)}`;
+  const valEl = document.getElementById(valId);
+  if (valEl) valEl.textContent = `${pct}%`;
+
+  const card = document.querySelector(`[data-fx-card="${fxName}"]`);
+  if (card) {
+    card.classList.toggle("fx-active", val > 0.01);
+    const fill = card.querySelector(".vfader-fill");
+    const thumb = card.querySelector(".vfader-thumb");
+    if (fill) fill.style.height = `${pct}%`;
+    if (thumb) thumb.style.bottom = `${pct}%`;
+  }
+}
+
+function resetAllFxUi() {
+  window.GirloniAudio.resetAllFx();
+  ["lowpass", "highpass", "delay", "drive"].forEach((fx) => updateFxVisual(fx, 0));
+}
+
+document.querySelectorAll('[data-vfader="fx"]').forEach((trackEl) => {
+  const fxName = trackEl.dataset.fx;
+  bindVerticalFader(trackEl, {
+    onChange: (val) => {
+      window.GirloniAudio.setPerformFx(fxName, val);
+      updateFxVisual(fxName, val);
+    },
+    onRelease: () => {
+      if (!isFxHold) {
+        window.GirloniAudio.setPerformFx(fxName, 0);
+        updateFxVisual(fxName, 0);
+      }
+    },
+    onDoubleClick: () => {
+      window.GirloniAudio.setPerformFx(fxName, 0);
+      updateFxVisual(fxName, 0);
+    },
+  });
+});
+
+if (holdFxBtnEl) {
+  holdFxBtnEl.addEventListener("click", () => {
+    isFxHold = !isFxHold;
+    holdFxBtnEl.textContent = `HOLD: ${isFxHold ? "ON" : "OFF"}`;
+    holdFxBtnEl.classList.toggle("is-on-violet", isFxHold);
+  });
+}
+
+if (resetFxBtnEl) {
+  resetFxBtnEl.addEventListener("click", () => {
+    resetAllFxUi();
+  });
+}
+
+// PLAYHEAD & WAVEFORM
 function startPlayheadLoop() {
   if (playheadRaf) return;
   const tick = () => {
@@ -96,6 +257,94 @@ function stopPlayheadLoop() {
   if (playheadRaf) {
     cancelAnimationFrame(playheadRaf);
     playheadRaf = null;
+  }
+}
+
+function drawWaveform(buffer, startSec = 0, endSec = 0, playheadSec = null) {
+  const ctx = waveCanvasEl.getContext("2d");
+  const dpr = window.devicePixelRatio || 1;
+  const width = waveCanvasEl.clientWidth || 400;
+  const height = waveCanvasEl.clientHeight || 180;
+
+  waveCanvasEl.width = Math.floor(width * dpr);
+  waveCanvasEl.height = Math.floor(height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = "#080a10";
+  ctx.fillRect(0, 0, width, height);
+
+  // Griglia di sfondo sottile stile hardware
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, height / 2);
+  ctx.lineTo(width, height / 2);
+  ctx.stroke();
+
+  if (!buffer) return;
+
+  const data = buffer.getChannelData(0);
+  const step = Math.max(1, Math.floor(data.length / width));
+  const mid = height / 2;
+
+  const startX = buffer.duration > 0 ? (startSec / buffer.duration) * width : 0;
+  const endX = buffer.duration > 0 ? (endSec / buffer.duration) * width : width;
+  const playX =
+    playheadSec !== null && buffer.duration > 0
+      ? (playheadSec / buffer.duration) * width
+      : null;
+
+  if (playX !== null && playX > startX) {
+    ctx.fillStyle = "rgba(34, 211, 238, 0.12)";
+    ctx.fillRect(startX, 0, Math.min(endX, playX) - startX, height);
+  }
+
+  for (let x = 0; x < width; x++) {
+    let min = 1.0;
+    let max = -1.0;
+    const base = x * step;
+    for (let j = 0; j < step && base + j < data.length; j++) {
+      const v = data[base + j];
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+
+    const isLit = playX !== null && x >= startX && x <= playX;
+    ctx.strokeStyle = isLit ? "#22d3ee" : "#fb923c";
+    ctx.lineWidth = isLit ? 1.8 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x, mid + min * mid * 0.88);
+    ctx.lineTo(x, mid + max * mid * 0.88);
+    ctx.stroke();
+  }
+
+  if (buffer.duration > 0) {
+    ctx.fillStyle = "rgba(8, 10, 16, 0.68)";
+    ctx.fillRect(0, 0, Math.max(0, startX), height);
+    ctx.fillRect(Math.min(width, endX), 0, Math.max(0, width - endX), height);
+
+    ctx.strokeStyle = "#a855f7";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(startX, 0);
+    ctx.lineTo(startX, height);
+    ctx.moveTo(endX, 0);
+    ctx.lineTo(endX, height);
+    ctx.stroke();
+
+    if (playX !== null) {
+      ctx.save();
+      ctx.strokeStyle = "#ffffff";
+      ctx.shadowColor = "#22d3ee";
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(playX, 0);
+      ctx.lineTo(playX, height);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 }
 
@@ -134,86 +383,6 @@ async function playSample(key, { recordToSeq = false } = {}) {
     seqState.events.push({ step, key });
     await window.GirloniStorage.saveSeq(seqState);
     updateSeqUi();
-  }
-}
-
-function drawWaveform(buffer, startSec = 0, endSec = 0, playheadSec = null) {
-  const ctx = waveCanvasEl.getContext("2d");
-  const dpr = window.devicePixelRatio || 1;
-  const width = waveCanvasEl.clientWidth || 300;
-  const height = waveCanvasEl.clientHeight || 72;
-
-  waveCanvasEl.width = Math.floor(width * dpr);
-  waveCanvasEl.height = Math.floor(height * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-  ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = "#090a0f";
-  ctx.fillRect(0, 0, width, height);
-
-  if (!buffer) return;
-
-  const data = buffer.getChannelData(0);
-  const step = Math.max(1, Math.floor(data.length / width));
-  const mid = height / 2;
-
-  const startX = buffer.duration > 0 ? (startSec / buffer.duration) * width : 0;
-  const endX = buffer.duration > 0 ? (endSec / buffer.duration) * width : width;
-  const playX =
-    playheadSec !== null && buffer.duration > 0
-      ? (playheadSec / buffer.duration) * width
-      : null;
-
-  if (playX !== null && playX > startX) {
-    ctx.fillStyle = "rgba(6, 182, 212, 0.14)";
-    ctx.fillRect(startX, 0, Math.min(endX, playX) - startX, height);
-  }
-
-  for (let x = 0; x < width; x++) {
-    let min = 1.0;
-    let max = -1.0;
-    const base = x * step;
-    for (let j = 0; j < step && base + j < data.length; j++) {
-      const v = data[base + j];
-      if (v < min) min = v;
-      if (v > max) max = v;
-    }
-
-    const isLit = playX !== null && x >= startX && x <= playX;
-    ctx.strokeStyle = isLit ? "#22d3ee" : "#8b5cf6";
-    ctx.lineWidth = isLit ? 1.8 : 1.5;
-    ctx.beginPath();
-    ctx.moveTo(x, mid + min * mid * 0.9);
-    ctx.lineTo(x, mid + max * mid * 0.9);
-    ctx.stroke();
-  }
-
-  if (buffer.duration > 0) {
-    ctx.fillStyle = "rgba(9, 10, 15, 0.65)";
-    ctx.fillRect(0, 0, Math.max(0, startX), height);
-    ctx.fillRect(Math.min(width, endX), 0, Math.max(0, width - endX), height);
-
-    ctx.strokeStyle = "#06b6d4";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(startX, 0);
-    ctx.lineTo(startX, height);
-    ctx.moveTo(endX, 0);
-    ctx.lineTo(endX, height);
-    ctx.stroke();
-
-    if (playX !== null) {
-      ctx.save();
-      ctx.strokeStyle = "#ffffff";
-      ctx.shadowColor = "#22d3ee";
-      ctx.shadowBlur = 10;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(playX, 0);
-      ctx.lineTo(playX, height);
-      ctx.stroke();
-      ctx.restore();
-    }
   }
 }
 
@@ -316,11 +485,11 @@ function updateToggleButtonsUi() {
   const loopOn = Boolean(item?.loop);
   const revOn = Boolean(item?.reverse);
 
-  loopBtnEl.textContent = `LOOP: ${loopOn ? "ON" : "OFF"}`;
   loopBtnEl.classList.toggle("is-on-cyan", loopOn);
+  loopBtnEl.setAttribute("aria-pressed", String(loopOn));
 
-  revBtnEl.textContent = `REV: ${revOn ? "ON" : "OFF"}`;
   revBtnEl.classList.toggle("is-on-violet", revOn);
+  revBtnEl.setAttribute("aria-pressed", String(revOn));
 }
 
 async function syncEditor() {
@@ -329,13 +498,13 @@ async function syncEditor() {
 
   if (!selectedKey || !padsData[selectedKey]) {
     currentSelectedBuffer = null;
-    selectedLabelEl.textContent = selectedKey ? `PAD: ${selectedKey} (vuoto)` : "PAD: nessuno selezionato";
+    selectedLabelEl.textContent = selectedKey ? `PAD ${selectedKey} (vuoto)` : "PAD: nessuno selezionato";
+    vuPadNameEl.textContent = selectedKey || "---";
     startRangeEl.value = 0;
     endRangeEl.value = 1;
-    volRangeEl.value = 1;
     startValEl.textContent = "0.00s";
     endValEl.textContent = "0.00s";
-    volValEl.textContent = "100%";
+    setVolFaderVisual(1);
     drawWaveform(null);
     return;
   }
@@ -350,14 +519,14 @@ async function syncEditor() {
   const vol = typeof item.volume === "number" ? item.volume : 1;
 
   selectedLabelEl.textContent = `${item.name || selectedKey} (${dur.toFixed(2)}s)`;
+  vuPadNameEl.textContent = item.name || selectedKey;
   startRangeEl.max = dur;
   endRangeEl.max = dur;
   startRangeEl.value = start;
   endRangeEl.value = end;
-  volRangeEl.value = vol;
   startValEl.textContent = `${start.toFixed(2)}s`;
   endValEl.textContent = `${end.toFixed(2)}s`;
-  volValEl.textContent = `${Math.round(vol * 100)}%`;
+  setVolFaderVisual(vol);
 
   const playheadSec = window.GirloniAudio.getPadPlayhead(selectedKey);
   drawWaveform(buf, start, end, playheadSec);
@@ -426,15 +595,6 @@ endRangeEl.addEventListener("input", async () => {
   drawWaveform(buf, currentStart, val, window.GirloniAudio.getPadPlayhead(selectedKey));
 });
 
-volRangeEl.addEventListener("input", async () => {
-  if (!selectedKey || !padsData[selectedKey]) return;
-  const val = parseFloat(volRangeEl.value);
-  padsData[selectedKey].volume = val;
-  volValEl.textContent = `${Math.round(val * 100)}%`;
-  window.GirloniAudio.setPadVolume(selectedKey, val);
-  await window.GirloniStorage.savePads(padsData);
-});
-
 importBtnEl.addEventListener("click", () => {
   if (!selectedKey) {
     alert("Seleziona prima un pad su cui caricare il file audio.");
@@ -480,60 +640,6 @@ stopAllBtnEl.addEventListener("click", () => {
   }
 });
 
-// PERFORM FX
-function updateFxUi(fxName, val) {
-  const pct = `${Math.round(val * 100)}%`;
-  const valId = `fxVal${fxName.charAt(0).toUpperCase() + fxName.slice(1)}`;
-  const valEl = document.getElementById(valId);
-  if (valEl) valEl.textContent = pct;
-
-  const card = document.querySelector(`[data-fx-card="${fxName}"]`);
-  if (card) card.classList.toggle("fx-active", val > 0.01);
-}
-
-function resetAllFxUi() {
-  window.GirloniAudio.resetAllFx();
-  fxSliders.forEach((slider) => {
-    slider.value = 0;
-    updateFxUi(slider.dataset.fx, 0);
-  });
-}
-
-fxSliders.forEach((slider) => {
-  const fxName = slider.dataset.fx;
-
-  slider.addEventListener("input", () => {
-    const val = parseFloat(slider.value);
-    window.GirloniAudio.setPerformFx(fxName, val);
-    updateFxUi(fxName, val);
-  });
-
-  const handleRelease = () => {
-    if (!isFxHold) {
-      slider.value = 0;
-      window.GirloniAudio.setPerformFx(fxName, 0);
-      updateFxUi(fxName, 0);
-    }
-  };
-
-  slider.addEventListener("mouseup", handleRelease);
-  slider.addEventListener("touchend", handleRelease);
-});
-
-if (holdFxBtnEl) {
-  holdFxBtnEl.addEventListener("click", () => {
-    isFxHold = !isFxHold;
-    holdFxBtnEl.textContent = `HOLD: ${isFxHold ? "ON" : "OFF"}`;
-    holdFxBtnEl.classList.toggle("is-on-violet", isFxHold);
-  });
-}
-
-if (resetFxBtnEl) {
-  resetFxBtnEl.addEventListener("click", () => {
-    resetAllFxUi();
-  });
-}
-
 // SEQUENCE & METRONOME
 function flashBeatLed(isAccent) {
   if (!beatLedEl) return;
@@ -550,6 +656,7 @@ function updateSeqUi() {
   bpmRangeEl.value = seqState.bpm;
   barsRangeEl.value = seqState.bars;
   bpmValEl.textContent = `${seqState.bpm}`;
+  if (topBpmValEl) topBpmValEl.textContent = `${seqState.bpm}`;
   barsValEl.textContent = `${seqState.bars} bar`;
   seqEventsLabelEl.textContent = `EVENTI: ${seqState.events.length}`;
 
@@ -676,7 +783,7 @@ helpModalEl.addEventListener("click", (e) => {
   }
 });
 
-document.querySelector(".bottombar").addEventListener("click", (e) => {
+document.querySelector(".nav-tabs").addEventListener("click", (e) => {
   const btn = e.target.closest("[data-tab]");
   if (!btn) return;
   activeTab = btn.dataset.tab;
@@ -685,6 +792,15 @@ document.querySelector(".bottombar").addEventListener("click", (e) => {
   sampleSectionEl.style.display = activeTab === "sample" ? "flex" : "none";
   sequenceSectionEl.style.display = activeTab === "sequence" ? "flex" : "none";
   performSectionEl.style.display = activeTab === "perform" ? "flex" : "none";
+
+  if (activeTab === "sample" && currentSelectedBuffer && selectedKey && padsData[selectedKey]) {
+    drawWaveform(
+      currentSelectedBuffer,
+      padsData[selectedKey].start ?? 0,
+      padsData[selectedKey].end ?? currentSelectedBuffer.duration,
+      window.GirloniAudio.getPadPlayhead(selectedKey)
+    );
+  }
 });
 
 document.getElementById("bankButtons").addEventListener("click", (e) => {
@@ -696,6 +812,12 @@ document.getElementById("bankButtons").addEventListener("click", (e) => {
   renderGrid();
 });
 
+function getPadAccentClass(padNum) {
+  if (padNum === 1 || padNum === 13) return "pad-accent-cyan";
+  if (padNum === 7 || padNum === 16) return "pad-accent-orange";
+  return "";
+}
+
 function renderGrid() {
   padGridEl.innerHTML = "";
   for (let i = 1; i <= PADS_PER_BANK; i++) {
@@ -705,7 +827,7 @@ function renderGrid() {
     const isPlaying = window.GirloniAudio.isPlaying(key);
 
     const btn = document.createElement("button");
-    btn.className = `pad ${hasSample ? "loaded" : ""} ${selectedKey === key ? "selected" : ""} ${isPlaying ? "playing" : ""}`;
+    btn.className = `pad ${hasSample ? "loaded" : ""} ${getPadAccentClass(i)} ${selectedKey === key ? "selected" : ""} ${isPlaying ? "playing" : ""}`;
     btn.dataset.padKey = key;
 
     const badgesHtml = hasSample
@@ -739,7 +861,19 @@ function renderGrid() {
   }
 }
 
+window.addEventListener("resize", () => {
+  if (activeTab === "sample" && currentSelectedBuffer && selectedKey && padsData[selectedKey]) {
+    drawWaveform(
+      currentSelectedBuffer,
+      padsData[selectedKey].start ?? 0,
+      padsData[selectedKey].end ?? currentSelectedBuffer.duration,
+      window.GirloniAudio.getPadPlayhead(selectedKey)
+    );
+  }
+});
+
 async function init() {
+  initVuMeter();
   padsData = await window.GirloniStorage.loadPads();
   seqState = await window.GirloniStorage.loadSeq();
   updateSeqUi();
