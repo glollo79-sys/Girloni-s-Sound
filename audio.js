@@ -2,6 +2,8 @@
   let audioCtx = null;
   let masterGain = null;
   let limiter = null;
+  let analyser = null;
+  let analyserData = null;
 
   // Nodi FX Master Bus (PERFORM)
   let lowpassFilter = null;
@@ -85,8 +87,13 @@
       limiter.attack.setValueAtTime(0.003, audioCtx.currentTime);
       limiter.release.setValueAtTime(0.15, audioCtx.currentTime);
 
-      // Catena Master Bus:
-      // masterGain -> lowpass -> highpass -> [drive dry/wet] -> driveMix -> [delay dry/wet] -> limiter -> destination
+      // Analyser per VU Meter reale
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.75;
+      analyserData = new Uint8Array(analyser.fftSize);
+
+      // Catena Master Bus
       masterGain.connect(lowpassFilter);
       lowpassFilter.connect(highpassFilter);
 
@@ -106,7 +113,8 @@
       delayNode.connect(delayWetGain);
       delayWetGain.connect(limiter);
 
-      limiter.connect(audioCtx.destination);
+      limiter.connect(analyser);
+      analyser.connect(audioCtx.destination);
     }
 
     if (audioCtx.state === "suspended") {
@@ -116,18 +124,28 @@
     return audioCtx;
   }
 
+  function getMasterLevel() {
+    if (!analyser || !analyserData) return 0;
+    analyser.getByteTimeDomainData(analyserData);
+    let sumSq = 0;
+    for (let i = 0; i < analyserData.length; i++) {
+      const norm = (analyserData[i] - 128) / 128;
+      sumSq += norm * norm;
+    }
+    const rms = Math.sqrt(sumSq / analyserData.length);
+    return Math.min(1, rms * 3.2);
+  }
+
   function setPerformFx(fxName, normalizedValue) {
     ensureContext();
     const v = Math.max(0, Math.min(1, normalizedValue));
     const now = audioCtx.currentTime;
 
     if (fxName === "lowpass") {
-      // Da 20000 Hz (aperto) giù fino a 220 Hz (chiuso) su scala logaritmica
       const freq = 20000 * Math.pow(220 / 20000, v);
       lowpassFilter.frequency.setTargetAtTime(freq, now, 0.015);
       lowpassFilter.Q.setTargetAtTime(1 + v * 5, now, 0.02);
     } else if (fxName === "highpass") {
-      // Da 20 Hz (aperto) fino a 4200 Hz (taglio bassi)
       const freq = 20 * Math.pow(4200 / 20, v);
       highpassFilter.frequency.setTargetAtTime(freq, now, 0.015);
       highpassFilter.Q.setTargetAtTime(1 + v * 4, now, 0.02);
@@ -308,6 +326,7 @@
   window.GirloniAudio = {
     ensureContext,
     getCurrentTime,
+    getMasterLevel,
     getAudioBuffer,
     clearCache,
     isPlaying,
