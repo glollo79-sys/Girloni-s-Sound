@@ -18,20 +18,23 @@
         <button data-bank="B" class="bank-btn">B</button>
         <button data-bank="C" class="bank-btn">C</button>
         <button data-bank="D" class="bank-btn">D</button>
+        <button id="helpBtn" type="button" class="help-btn" title="Manuale e legenda LED">?</button>
       </div>
     </header>
 
-    <section class="editor">
+    <section id="sampleSection" class="editor">
       <div class="editor-info">
         <span id="selectedLabel">PAD: nessuno selezionato</span>
-        <div style="display: flex; gap: 6px; align-items: center;">
-          <button id="importBtn" type="button" style="background:#090a0f;color:#06b6d4;border:1px solid #2a3045;border-radius:6px;padding:2px 8px;font-family:monospace;font-size:11px;cursor:pointer;">IMPORTA</button>
-          <button id="clearBtn" type="button" style="background:#090a0f;color:#ff2a5f;border:1px solid #2a3045;border-radius:6px;padding:2px 8px;font-family:monospace;font-size:11px;cursor:pointer;">SVUOTA</button>
+        <div class="action-group">
+          <button id="loopBtn" type="button" class="ctrl-btn">LOOP: OFF</button>
+          <button id="revBtn" type="button" class="ctrl-btn">REV: OFF</button>
+          <button id="importBtn" type="button" class="ctrl-btn cyan-btn">IMPORTA</button>
+          <button id="clearBtn" type="button" class="ctrl-btn danger-btn">SVUOTA</button>
           <input id="fileInput" type="file" accept="audio/*" style="display:none;" />
         </div>
       </div>
 
-      <canvas id="waveCanvas" style="width:100%;height:48px;background:#090a0f;border:1px solid #2a3045;border-radius:6px;display:block;"></canvas>
+      <canvas id="waveCanvas" class="wave-canvas"></canvas>
 
       <div class="editor-controls">
         <label class="slider-row">
@@ -47,13 +50,86 @@
       </div>
     </section>
 
+    <section id="sequenceSection" class="editor" style="display:none;">
+      <div class="editor-info">
+        <span>SEQUENCE LOOP</span>
+        <div class="action-group">
+          <button id="playSeqBtn" type="button" class="ctrl-btn play-btn">PLAY</button>
+          <button id="recSeqBtn" type="button" class="ctrl-btn rec-btn">REC LOOP: OFF</button>
+          <button id="clearSeqBtn" type="button" class="ctrl-btn">PULISCI</button>
+        </div>
+      </div>
+
+      <div class="editor-controls">
+        <label class="slider-row">
+          <span>BPM</span>
+          <input id="bpmRange" type="range" min="60" max="180" step="1" value="120" />
+          <span id="bpmVal">120</span>
+        </label>
+        <label class="slider-row">
+          <span>BATTUTE</span>
+          <input id="barsRange" type="range" min="1" max="8" step="1" value="2" />
+          <span id="barsVal">2 bar</span>
+        </label>
+      </div>
+
+      <div class="seq-meta">
+        <span id="seqStepLabel">STEP: -- / --</span>
+        <span id="seqEventsLabel">EVENTI: 0</span>
+      </div>
+    </section>
+
+    <section id="performSection" class="editor" style="display:none;">
+      <div class="editor-info">
+        <span style="color:#8b5cf6;">PERFORM LIVE</span>
+        <span id="statusHint">Prossimo step: fader LED live su master</span>
+      </div>
+    </section>
+
     <main id="padGrid" class="grid"></main>
 
     <nav class="bottombar">
       <button class="tab-btn active" data-tab="sample">SAMPLE</button>
-      <button class="tab-btn" data-tab="sequence">SEQUENCE (PROSSIMO STEP)</button>
-      <button class="tab-btn" data-tab="perform">PERFORM (PROSSIMO STEP)</button>
+      <button class="tab-btn" data-tab="sequence">SEQUENCE</button>
+      <button class="tab-btn" data-tab="perform">PERFORM</button>
     </nav>
+  </div>
+
+  <!-- MODALE MANUALE COMPLETO -->
+  <div id="helpModal" class="modal-backdrop" style="display:none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <div class="modal-title">MANUALE — GIRLONI'S SOUND</div>
+          <div class="modal-sub">Guida rapida ai controlli, stati dei pulsanti e legenda LED</div>
+        </div>
+        <button id="closeHelpBtn" type="button" class="close-btn">CHIUDI ✕</button>
+      </div>
+
+      <div class="modal-body">
+        <h3>1. Legenda Colori e LED</h3>
+        <ul class="legend-list">
+          <li><span class="dot idle-dot"></span><strong>Pad grigio scuro (LED spento):</strong> il pad è vuoto. Tienilo premuto per almeno 0,3s per registrare dal microfono oppure selezionalo e premi <b>IMPORTA</b>.</li>
+          <li><span class="dot violet-dot"></span><strong>Pad con bordo/LED viola:</strong> contiene un sample salvato in locale. Toccalo per suonarlo.</li>
+          <li><span class="dot cyan-dot"></span><strong>Bordo ciano:</strong> è il pad attualmente selezionato nell'editor (START, END, LOOP, REV, IMPORTA o SVUOTA agiscono su di lui).</li>
+          <li><span class="dot bright-violet-dot"></span><strong>Pad acceso pieno viola con bagliore:</strong> il sample è in riproduzione in questo momento (se ha <b>LOOP: ON</b>, toccarlo di nuovo lo ferma).</li>
+          <li><span class="dot red-dot"></span><strong>Pad rosso acceso brillante:</strong> registrazione microfono attiva. Rilascia il dito/mouse per salvare il suono.</li>
+        </ul>
+
+        <h3>2. Come Capire Se un Pulsante È Attivo o Spento</h3>
+        <ul class="legend-list">
+          <li><strong>Pulsanti SPENTI / INATTIVI:</strong> sfondo scuro <code>#090a0f</code>, testo grigio opaco, bordo sottile, scritta <code>OFF</code>.</li>
+          <li><strong>Pulsanti ACCESI / ATTIVI:</strong> sfondo colorato pieno (ciano, viola, arancio o rosso), testo scuro o bianco ad alto contrasto, bagliore esterno e scritta <code>ON</code> o stato corrente (es. <code>STOP</code> quando sta suonando).</li>
+        </ul>
+
+        <h3>3. Flusso di Lavoro Rapido</h3>
+        <ul class="legend-list">
+          <li><strong>Campionare e tagliare:</strong> tieni premuto un pad vuoto per registrare, poi regola <b>START</b> e <b>END</b> osservando la forma d'onda e le linee ciano di taglio.</li>
+          <li><strong>Loop e Reverse:</strong> seleziona un pad e attiva <b>LOOP: ON</b> per mandarlo in ciclo continuo oppure <b>REV: ON</b> per riprodurlo al contrario.</li>
+          <li><strong>Sequence Loop:</strong> imposta <b>BPM</b> e <b>BATTUTE</b>, premi <b>REC LOOP: ON</b> e suona i pad a tempo per registrare il loop. Premi <b>PLAY / STOP</b> per avviarlo o fermarlo e <b>PULISCI</b> per azzerare gli eventi.</li>
+        </ul>
+      </div>
+    </div>
   </div>
 
   <script src="app.js"></script>
