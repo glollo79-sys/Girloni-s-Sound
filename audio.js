@@ -17,6 +17,14 @@
   let delayWetGain = null;
   let delayDryGain = null;
 
+  // Registratore Master WAV nativo
+  let recProcessor = null;
+  let recSilentGain = null;
+  let isRecordingMaster = false;
+  let recLeftChunks = [];
+  let recRightChunks = [];
+  let recLength = 0;
+
   const decodedCache = {};
   const activeVoices = {};
 
@@ -122,6 +130,115 @@
     }
 
     return audioCtx;
+  }
+
+  // Codifica WAV 16-bit stereo PCM
+  function encodeWavBlob(leftChunks, rightChunks, totalLength, sampleRate) {
+    const mergeChannel = (chunks, len) => {
+      const result = new Float32Array(len);
+      let offset = 0;
+      for (let i = 0; i < chunks.length; i++) {
+        result.set(chunks[i], offset);
+        offset += chunks[i].length;
+      }
+      return result;
+    };
+
+    const left = mergeChannel(leftChunks, totalLength);
+    const right = mergeChannel(rightChunks, totalLength);
+    const interleaved = new Float32Array(totalLength * 2);
+    for (let i = 0, j = 0; i < totalLength; i++) {
+      interleaved[j++] = left[i];
+      interleaved[j++] = right[i];
+    }
+
+    const buffer = new ArrayBuffer(44 + interleaved.length * 2);
+    const view = new DataView(buffer);
+
+    const writeString = (offset, str) => {
+      for (let i = 0; i < str.length; i++) {
+        view.setUint8(offset + i, str.charCodeAt(i));
+      }
+    };
+
+    writeString(0, "RIFF");
+    view.setUint32(4, 36 + interleaved.length * 2, true);
+    writeString(8, "WAVE");
+    writeString(12, "fmt ");
+    view.setUint32(16, 16, true); // PCM chunk size
+    view.setUint16(20, 1, true); // PCM format
+    view.setUint16(22, 2, true); // 2 canali (stereo)
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 4, true); // byte rate
+    view.setUint16(32, 4, true); // block align
+    view.setUint16(34, 16, true); // bits per sample
+    writeString(36, "data");
+    view.setUint32(40, interleaved.length * 2, true);
+
+    let offset = 44;
+    for (let i = 0; i < interleaved.length; i++, offset += 2) {
+      const s = Math.max(-1, Math.min(1, interleaved[i]));
+      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+
+    return new Blob([view], { type: "audio/wav" });
+  }
+
+  function startMasterRecording() {
+    ensureContext();
+    if (isRecordingMaster) return;
+
+    recLeftChunks = [];
+    recRightChunks = [];
+    recLength = 0;
+    isRecordingMaster = true;
+
+    recProcessor = audioCtx.createScriptProcessor(4096, 2, 2);
+    recSilentGain = audioCtx.createGain();
+    recSilentGain.gain.setValueAtTime(0, audioCtx.currentTime);
+
+    recProcessor.onaudioprocess = (e) => {
+      if (!isRecordingMaster) return;
+      const left = e.inputBuffer.getChannelData(0);
+      const right = e.inputBuffer.numberOfChannels > 1 ? e.inputBuffer.getChannelData(1) : left;
+      recLeftChunks.push(new Float32Array(left));
+      recRightChunks.push(new Float32Array(right));
+      recLength += left.length;
+    };
+
+    limiter.connect(recProcessor);
+    recProcessor.connect(recSilentGain);
+    recSilentGain.connect(audioCtx.destination);
+  }
+
+  function stopMasterRecording() {
+    if (!isRecordingMaster) return null;
+    isRecordingMaster = false;
+
+    try {
+      if (recProcessor) {
+        limiter.disconnect(recProcessor);
+        recProcessor.disconnect();
+        recProcessor.onaudioprocess = null;
+      }
+      if (recSilentGain) {
+        recSilentGain.disconnect();
+      }
+    } catch {}
+
+    recProcessor = null;
+    recSilentGain = null;
+
+    if (recLength === 0) return null;
+    const blob = encodeWavBlob(recLeftChunks, recRightChunks, recLength, audioCtx.sampleRate);
+    recLeftChunks = [];
+    recRightChunks = [];
+    recLength = 0;
+    return blob;
+  }
+
+  function isMasterRecording() {
+    return isRecordingMaster;
   }
 
   function getMasterLevel() {
@@ -338,5 +455,8 @@
     playPad,
     stopPad,
     stopAll,
+    startMasterRecording,
+    stopMasterRecording,
+    isMasterRecording,
   };
 })();
