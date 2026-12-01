@@ -167,6 +167,31 @@ body {
   color: var(--cyan);
 }
 
+.seq-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.beat-led {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--border);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  transition: background 50ms ease, box-shadow 50ms ease;
+}
+
+.beat-led.flash {
+  background: var(--cyan);
+  box-shadow: 0 0 10px var(--cyan);
+}
+
+.beat-led.accent {
+  background: var(--orange);
+  box-shadow: 0 0 12px var(--orange);
+}
+
 .action-group {
   display: flex;
   gap: 6px;
@@ -357,6 +382,14 @@ body {
   background: #ffffff;
 }
 
+.pad-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+
 .pad-label {
   font-family: monospace;
   font-size: 11px;
@@ -371,6 +404,40 @@ body {
 .pad.recording .pad-label {
   color: #ffffff;
   font-weight: 700;
+}
+
+.pad-badges {
+  display: flex;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.pad-badge {
+  font-family: monospace;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 4px;
+  letter-spacing: 0.03em;
+}
+
+.loop-badge {
+  background: rgba(6, 182, 212, 0.2);
+  color: var(--cyan);
+  border: 1px solid rgba(6, 182, 212, 0.6);
+}
+
+.rev-badge {
+  background: rgba(139, 92, 246, 0.25);
+  color: #c4b5fd;
+  border: 1px solid rgba(139, 92, 246, 0.65);
+}
+
+.pad.playing .pad-badge,
+.pad.recording .pad-badge {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.7);
 }
 
 .bottombar {
