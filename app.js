@@ -20,6 +20,7 @@ let seqState = { bpm: 120, bars: 2, events: [] };
 let isSeqPlaying = false;
 let isSeqRecording = false;
 let isMetroOn = false;
+let isFxHold = false;
 let seqLoopStartTime = 0;
 let seqTimer = null;
 let lastTriggeredStep = -1;
@@ -62,6 +63,10 @@ const bpmValEl = document.getElementById("bpmVal");
 const barsValEl = document.getElementById("barsVal");
 const seqStepLabelEl = document.getElementById("seqStepLabel");
 const seqEventsLabelEl = document.getElementById("seqEventsLabel");
+
+const holdFxBtnEl = document.getElementById("holdFxBtn");
+const resetFxBtnEl = document.getElementById("resetFxBtn");
+const fxSliders = document.querySelectorAll(".fx-slider");
 
 function startPlayheadLoop() {
   if (playheadRaf) return;
@@ -159,13 +164,11 @@ function drawWaveform(buffer, startSec = 0, endSec = 0, playheadSec = null) {
       ? (playheadSec / buffer.duration) * width
       : null;
 
-  // Sfondo leggermente illuminato nella zona già percorsa dalla testina
   if (playX !== null && playX > startX) {
     ctx.fillStyle = "rgba(6, 182, 212, 0.14)";
     ctx.fillRect(startX, 0, Math.min(endX, playX) - startX, height);
   }
 
-  // Disegno onda: parte già percorsa più brillante (ciano/bianco), resto viola
   for (let x = 0; x < width; x++) {
     let min = 1.0;
     let max = -1.0;
@@ -186,12 +189,10 @@ function drawWaveform(buffer, startSec = 0, endSec = 0, playheadSec = null) {
   }
 
   if (buffer.duration > 0) {
-    // Zone tagliate oscurate
     ctx.fillStyle = "rgba(9, 10, 15, 0.65)";
     ctx.fillRect(0, 0, Math.max(0, startX), height);
     ctx.fillRect(Math.min(width, endX), 0, Math.max(0, width - endX), height);
 
-    // Linee di taglio START / END
     ctx.strokeStyle = "#06b6d4";
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -201,7 +202,6 @@ function drawWaveform(buffer, startSec = 0, endSec = 0, playheadSec = null) {
     ctx.lineTo(endX, height);
     ctx.stroke();
 
-    // Testina luminosa (Playhead) in tempo reale
     if (playX !== null) {
       ctx.save();
       ctx.strokeStyle = "#ffffff";
@@ -480,6 +480,61 @@ stopAllBtnEl.addEventListener("click", () => {
   }
 });
 
+// PERFORM FX
+function updateFxUi(fxName, val) {
+  const pct = `${Math.round(val * 100)}%`;
+  const valId = `fxVal${fxName.charAt(0).toUpperCase() + fxName.slice(1)}`;
+  const valEl = document.getElementById(valId);
+  if (valEl) valEl.textContent = pct;
+
+  const card = document.querySelector(`[data-fx-card="${fxName}"]`);
+  if (card) card.classList.toggle("fx-active", val > 0.01);
+}
+
+function resetAllFxUi() {
+  window.GirloniAudio.resetAllFx();
+  fxSliders.forEach((slider) => {
+    slider.value = 0;
+    updateFxUi(slider.dataset.fx, 0);
+  });
+}
+
+fxSliders.forEach((slider) => {
+  const fxName = slider.dataset.fx;
+
+  slider.addEventListener("input", () => {
+    const val = parseFloat(slider.value);
+    window.GirloniAudio.setPerformFx(fxName, val);
+    updateFxUi(fxName, val);
+  });
+
+  const handleRelease = () => {
+    if (!isFxHold) {
+      slider.value = 0;
+      window.GirloniAudio.setPerformFx(fxName, 0);
+      updateFxUi(fxName, 0);
+    }
+  };
+
+  slider.addEventListener("mouseup", handleRelease);
+  slider.addEventListener("touchend", handleRelease);
+});
+
+if (holdFxBtnEl) {
+  holdFxBtnEl.addEventListener("click", () => {
+    isFxHold = !isFxHold;
+    holdFxBtnEl.textContent = `HOLD: ${isFxHold ? "ON" : "OFF"}`;
+    holdFxBtnEl.classList.toggle("is-on-violet", isFxHold);
+  });
+}
+
+if (resetFxBtnEl) {
+  resetFxBtnEl.addEventListener("click", () => {
+    resetAllFxUi();
+  });
+}
+
+// SEQUENCE & METRONOME
 function flashBeatLed(isAccent) {
   if (!beatLedEl) return;
   beatLedEl.classList.remove("flash", "accent");
