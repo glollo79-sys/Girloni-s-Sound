@@ -8,6 +8,7 @@
   --magenta: #ec4899;
   --cyan: #22d3ee;
   --orange: #fb923c;
+  --amber: #f59e0b;
   --red: #ff2a5f;
   --text: #e8ecf5;
   --muted: #7c859e;
@@ -188,6 +189,12 @@ body {
   gap: 10px;
   min-height: 0;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 6px 20px rgba(0, 0, 0, 0.4);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.panel.select-mode-active {
+  border-color: var(--amber);
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.3), inset 0 0 12px rgba(245, 158, 11, 0.08);
 }
 
 .panel-header {
@@ -196,6 +203,26 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.bank-left-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.select-banner {
+  flex-shrink: 0;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.65);
+  color: #fde68a;
+  font-family: monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-align: center;
+  padding: 4px 8px;
+  border-radius: 6px;
 }
 
 .screen-title {
@@ -207,6 +234,50 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* RENAME INPUT IN EDITOR HEADER */
+.pad-name-edit-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.pad-name-input {
+  background: var(--panel-deep);
+  color: var(--cyan);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-family: monospace;
+  font-size: 12px;
+  font-weight: 800;
+  width: 170px;
+  max-width: 100%;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+  transition: border-color 100ms ease, box-shadow 100ms ease;
+}
+
+.pad-name-input:focus {
+  border-color: var(--cyan);
+  box-shadow: 0 0 10px rgba(34, 211, 238, 0.35);
+  color: #ffffff;
+}
+
+.pad-name-input:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.pad-dur-label {
+  font-family: monospace;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 /* LEFT COLUMN: BANKS + RUBBER PADS + VU METER */
@@ -256,12 +327,25 @@ body {
   gap: 9px;
 }
 
+@keyframes ledPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1.2);
+    box-shadow: 0 0 10px #ffffff, 0 0 16px var(--cyan);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.85);
+    box-shadow: 0 0 2px #ffffff;
+  }
+}
+
 /* RUBBERIZED HARDWARE PAD */
 .pad {
   background: linear-gradient(180deg, #1b2133 0%, #131724 100%);
   border: 2px solid #262e45;
   border-radius: 10px;
-  padding: 7px 8px;
+  padding: 7px 8px 10px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -279,36 +363,20 @@ body {
   transform: translateY(1px) scale(0.97);
 }
 
-/* Neon border colors for loaded pads (row-based like hardware) */
+/* Uniform functional color for all loaded pads */
 .pad.loaded {
   background: linear-gradient(180deg, #1f253a 0%, #151a2a 100%);
-  border-color: var(--magenta);
+  border-color: rgba(236, 72, 153, 0.75);
   box-shadow:
-    inset 0 0 10px rgba(236, 72, 153, 0.18),
-    0 0 10px rgba(236, 72, 153, 0.35),
-    0 3px 6px rgba(0, 0, 0, 0.5);
-}
-
-.pad.loaded.pad-accent-cyan {
-  border-color: var(--cyan);
-  box-shadow:
-    inset 0 0 10px rgba(34, 211, 238, 0.18),
-    0 0 10px rgba(34, 211, 238, 0.35),
-    0 3px 6px rgba(0, 0, 0, 0.5);
-}
-
-.pad.loaded.pad-accent-orange {
-  border-color: var(--orange);
-  box-shadow:
-    inset 0 0 10px rgba(251, 146, 60, 0.18),
-    0 0 10px rgba(251, 146, 60, 0.35),
+    inset 0 0 10px rgba(236, 72, 153, 0.16),
+    0 0 10px rgba(236, 72, 153, 0.28),
     0 3px 6px rgba(0, 0, 0, 0.5);
 }
 
 .pad.selected {
-  border-color: #ffffff !important;
+  border-color: var(--cyan) !important;
   box-shadow:
-    inset 0 0 12px rgba(34, 211, 238, 0.35),
+    inset 0 0 12px rgba(34, 211, 238, 0.3),
     0 0 14px rgba(34, 211, 238, 0.75);
 }
 
@@ -347,8 +415,8 @@ body {
 }
 
 .led {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: #23293d;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8);
@@ -359,17 +427,11 @@ body {
   box-shadow: 0 0 6px var(--magenta);
 }
 
-.pad.loaded.pad-accent-cyan .led {
-  background: var(--cyan);
-  box-shadow: 0 0 6px var(--cyan);
+.pad.playing .led {
+  background: #ffffff;
+  animation: ledPulse 0.45s ease-in-out infinite;
 }
 
-.pad.loaded.pad-accent-orange .led {
-  background: var(--orange);
-  box-shadow: 0 0 6px var(--orange);
-}
-
-.pad.playing .led,
 .pad.recording .led {
   background: #ffffff;
   box-shadow: 0 0 8px #ffffff;
@@ -434,6 +496,24 @@ body {
   background: rgba(255, 255, 255, 0.25);
   color: #ffffff;
   border-color: rgba(255, 255, 255, 0.8);
+}
+
+/* VISUAL VOLUME BAR AT BOTTOM OF PAD */
+.pad-vol-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.06);
+  pointer-events: none;
+}
+
+.pad-vol-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #0891b2 0%, #22d3ee 100%);
+  box-shadow: 0 0 6px rgba(34, 211, 238, 0.7);
+  transition: width 60ms linear;
 }
 
 /* VU METER BAR */
@@ -685,6 +765,13 @@ body {
   box-shadow: 0 0 12px rgba(251, 146, 60, 0.75);
 }
 
+.ctrl-btn.is-on-amber {
+  background: var(--amber);
+  color: #07090e;
+  border-color: #ffffff;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.8);
+}
+
 .ctrl-btn.is-on-red {
   background: var(--red);
   color: #ffffff;
@@ -706,12 +793,12 @@ body {
   background: var(--panel-deep);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 12px 8px;
+  padding: 14px 8px 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 16px;
   transition: border-color 100ms ease, box-shadow 100ms ease;
 }
 
@@ -740,6 +827,7 @@ body {
   width: 26px;
   flex: 1;
   min-height: 110px;
+  margin: 6px 0;
   background: #07090f;
   border: 1px solid #262e45;
   border-radius: 13px;
@@ -802,11 +890,11 @@ body {
   background: var(--panel-deep);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 12px 8px;
+  padding: 14px 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
 }
 
 .switches-wrap {
