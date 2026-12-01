@@ -36,7 +36,7 @@
 
       <canvas id="waveCanvas" width="800" height="72" class="wave-canvas"></canvas>
 
-      <div class="editor-controls">
+      <div class="editor-controls three-cols">
         <label class="slider-row">
           <span>START</span>
           <input id="startRange" type="range" min="0" max="1" step="0.01" value="0" />
@@ -46,6 +46,11 @@
           <span>END</span>
           <input id="endRange" type="range" min="0" max="1" step="0.01" value="1" />
           <span id="endVal">0.00s</span>
+        </label>
+        <label class="slider-row">
+          <span>VOL</span>
+          <input id="volRange" type="range" min="0" max="1.2" step="0.05" value="1" />
+          <span id="volVal">100%</span>
         </label>
       </div>
     </section>
@@ -110,8 +115,8 @@
         <h3>1. Legenda Colori e LED</h3>
         <ul class="legend-list">
           <li><span class="dot idle-dot"></span><strong>Pad grigio scuro (LED spento):</strong> il pad è vuoto. Tienilo premuto per almeno 0,3s per registrare dal microfono oppure selezionalo e premi <b>IMPORTA</b>.</li>
-          <li><span class="dot violet-dot"></span><strong>Pad con bordo/LED viola:</strong> contiene un sample salvato in locale. Toccalo per suonarlo.</li>
-          <li><span class="dot cyan-dot"></span><strong>Bordo ciano:</strong> è il pad attualmente selezionato nell'editor (START, END, LOOP, REV, IMPORTA o SVUOTA agiscono su di lui).</li>
+          <li><span class="dot violet-dot"></span><strong>Pad con bordo/LED viola:</strong> contiene un sample salvato in IndexedDB. Toccalo per suonarlo.</li>
+          <li><span class="dot cyan-dot"></span><strong>Bordo ciano:</strong> è il pad attualmente selezionato nell'editor (START, END, VOL, LOOP, REV, IMPORTA o SVUOTA agiscono su di lui).</li>
           <li><span class="dot bright-violet-dot"></span><strong>Pad acceso pieno viola con bagliore:</strong> il sample è in riproduzione in questo momento (se ha <b>LOOP: ON</b>, toccarlo di nuovo lo ferma).</li>
           <li><span class="dot red-dot"></span><strong>Pad rosso acceso brillante:</strong> registrazione microfono attiva. Rilascia il dito/mouse per salvare il suono.</li>
         </ul>
@@ -124,7 +129,7 @@
 
         <h3>3. Flusso di Lavoro Rapido</h3>
         <ul class="legend-list">
-          <li><strong>Campionare e tagliare:</strong> tieni premuto un pad vuoto per registrare, poi regola <b>START</b> e <b>END</b> osservando la forma d'onda e le linee ciano di taglio.</li>
+          <li><strong>Campionare, tagliare e bilanciare:</strong> tieni premuto un pad vuoto per registrare, poi regola <b>START</b>, <b>END</b> e <b>VOL</b> (il volume del singolo pad). Un Limiter sul Master Bus evita distorsioni quando suoni più pad insieme.</li>
           <li><strong>Loop e Reverse:</strong> seleziona un pad e attiva <b>LOOP: ON</b> per mandarlo in ciclo continuo oppure <b>REV: ON</b> per riprodurlo al contrario.</li>
           <li><strong>Sequence Loop:</strong> imposta <b>BPM</b> e <b>BATTUTE</b>, premi <b>REC LOOP: ON</b> e suona i pad a tempo per registrare il loop. Premi <b>PLAY / STOP</b> per avviarlo o fermarlo e <b>PULISCI</b> per azzerare gli eventi.</li>
         </ul>
@@ -132,6 +137,8 @@
     </div>
   </div>
 
+  <script src="storage.js"></script>
+  <script src="audio.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
