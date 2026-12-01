@@ -22,15 +22,20 @@ let isSeqPlaying = false;
 let isSeqRecording = false;
 let isMetroOn = false;
 let isFxHold = false;
+let isSelectMode = false;
 let seqLoopStartTime = 0;
 let seqTimer = null;
 let lastTriggeredStep = -1;
 let beatLedTimeout = null;
 let playheadRaf = null;
 
+const padsPanelEl = document.getElementById("padsPanel");
+const selectModeBtnEl = document.getElementById("selectModeBtn");
+const selectBannerEl = document.getElementById("selectBanner");
 const padGridEl = document.getElementById("padGrid");
 const bankBadgeEl = document.getElementById("bankBadge");
-const selectedLabelEl = document.getElementById("selectedLabel");
+const padNameInputEl = document.getElementById("padNameInput");
+const padDurationLabelEl = document.getElementById("padDurationLabel");
 const startRangeEl = document.getElementById("startRange");
 const endRangeEl = document.getElementById("endRange");
 const startValEl = document.getElementById("startVal");
@@ -102,6 +107,38 @@ function initVuMeter() {
   requestAnimationFrame(updateVu);
 }
 
+// SELECT MODE TOGGLE
+function updateSelectModeUi() {
+  selectModeBtnEl.textContent = `SELECT: ${isSelectMode ? "ON" : "OFF"}`;
+  selectModeBtnEl.classList.toggle("is-on-amber", isSelectMode);
+  padsPanelEl.classList.toggle("select-mode-active", isSelectMode);
+  selectBannerEl.style.display = isSelectMode ? "block" : "none";
+}
+
+selectModeBtnEl.addEventListener("click", () => {
+  isSelectMode = !isSelectMode;
+  updateSelectModeUi();
+});
+
+// RENAME PAD FROM EDITOR HEADER
+async function commitPadRename() {
+  if (!selectedKey || !padsData[selectedKey]) return;
+  const trimmed = padNameInputEl.value.trim().slice(0, 16);
+  const finalName = trimmed || selectedKey;
+  padsData[selectedKey].name = finalName;
+  padNameInputEl.value = finalName;
+  vuPadNameEl.textContent = finalName;
+  await window.GirloniStorage.savePads(padsData);
+  renderGrid();
+}
+
+padNameInputEl.addEventListener("blur", commitPadRename);
+padNameInputEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    padNameInputEl.blur();
+  }
+});
+
 // HELPER FADER VERTICALE
 function setVolFaderVisual(val) {
   const min = 0;
@@ -110,6 +147,11 @@ function setVolFaderVisual(val) {
   volFaderFillEl.style.height = `${pct}%`;
   volFaderThumbEl.style.bottom = `${pct}%`;
   volValEl.textContent = `${Math.round(val * 100)}%`;
+
+  if (selectedKey) {
+    const padFill = document.querySelector(`[data-pad-key="${selectedKey}"] .pad-vol-fill`);
+    if (padFill) padFill.style.width = `${pct}%`;
+  }
 }
 
 function bindVerticalFader(trackEl, { onChange, onRelease, onDoubleClick }) {
@@ -274,7 +316,6 @@ function drawWaveform(buffer, startSec = 0, endSec = 0, playheadSec = null) {
   ctx.fillStyle = "#080a10";
   ctx.fillRect(0, 0, width, height);
 
-  // Griglia di sfondo sottile stile hardware
   ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -454,6 +495,9 @@ async function handlePressStart(padNum) {
   await syncEditor();
   renderGrid();
 
+  // In modalità SELECT: seleziona in silenzio senza suonare né registrare
+  if (isSelectMode) return;
+
   if (padsData[key]) {
     playSample(key, { recordToSeq: true });
     return;
@@ -498,7 +542,10 @@ async function syncEditor() {
 
   if (!selectedKey || !padsData[selectedKey]) {
     currentSelectedBuffer = null;
-    selectedLabelEl.textContent = selectedKey ? `PAD ${selectedKey} (vuoto)` : "PAD: nessuno selezionato";
+    padNameInputEl.value = "";
+    padNameInputEl.placeholder = selectedKey ? `PAD ${selectedKey} (vuoto)` : "Nessun pad selezionato";
+    padNameInputEl.disabled = true;
+    padDurationLabelEl.textContent = "";
     vuPadNameEl.textContent = selectedKey || "---";
     startRangeEl.value = 0;
     endRangeEl.value = 1;
@@ -518,7 +565,9 @@ async function syncEditor() {
   const end = item.end ?? dur;
   const vol = typeof item.volume === "number" ? item.volume : 1;
 
-  selectedLabelEl.textContent = `${item.name || selectedKey} (${dur.toFixed(2)}s)`;
+  padNameInputEl.disabled = false;
+  padNameInputEl.value = item.name || selectedKey;
+  padDurationLabelEl.textContent = `(${dur.toFixed(2)}s)`;
   vuPadNameEl.textContent = item.name || selectedKey;
   startRangeEl.max = dur;
   endRangeEl.max = dur;
@@ -608,7 +657,7 @@ fileInputEl.addEventListener("change", (e) => {
   if (!file || !selectedKey) return;
   const reader = new FileReader();
   reader.onloadend = async () => {
-    const cleanName = file.name.replace(/\.[^/.]+$/, "").slice(0, 14);
+    const cleanName = file.name.replace(/\.[^/.]+$/, "").slice(0, 16);
     await assignAudioDataUrl(selectedKey, reader.result, cleanName);
   };
   reader.readAsDataURL(file);
@@ -812,12 +861,6 @@ document.getElementById("bankButtons").addEventListener("click", (e) => {
   renderGrid();
 });
 
-function getPadAccentClass(padNum) {
-  if (padNum === 1 || padNum === 13) return "pad-accent-cyan";
-  if (padNum === 7 || padNum === 16) return "pad-accent-orange";
-  return "";
-}
-
 function renderGrid() {
   padGridEl.innerHTML = "";
   for (let i = 1; i <= PADS_PER_BANK; i++) {
@@ -826,8 +869,11 @@ function renderGrid() {
     const hasSample = Boolean(item);
     const isPlaying = window.GirloniAudio.isPlaying(key);
 
+    const vol = hasSample && typeof item.volume === "number" ? item.volume : 1;
+    const volPct = Math.max(0, Math.min(100, (vol / 1.5) * 100));
+
     const btn = document.createElement("button");
-    btn.className = `pad ${hasSample ? "loaded" : ""} ${getPadAccentClass(i)} ${selectedKey === key ? "selected" : ""} ${isPlaying ? "playing" : ""}`;
+    btn.className = `pad ${hasSample ? "loaded" : ""} ${selectedKey === key ? "selected" : ""} ${isPlaying ? "playing" : ""}`;
     btn.dataset.padKey = key;
 
     const badgesHtml = hasSample
@@ -835,6 +881,10 @@ function renderGrid() {
           ${item.loop ? '<span class="pad-badge loop-badge">LOOP</span>' : ""}
           ${item.reverse ? '<span class="pad-badge rev-badge">REV</span>' : ""}
         </div>`
+      : "";
+
+    const volBarHtml = hasSample
+      ? `<div class="pad-vol-bar"><div class="pad-vol-fill" style="width:${volPct}%;"></div></div>`
       : "";
 
     btn.innerHTML = `
@@ -846,6 +896,7 @@ function renderGrid() {
         <span class="pad-label">${hasSample ? (item.name || key) : "VUOTO"}</span>
         ${badgesHtml}
       </div>
+      ${volBarHtml}
     `;
 
     btn.addEventListener("mousedown", () => handlePressStart(i));
@@ -874,6 +925,7 @@ window.addEventListener("resize", () => {
 
 async function init() {
   initVuMeter();
+  updateSelectModeUi();
   padsData = await window.GirloniStorage.loadPads();
   seqState = await window.GirloniStorage.loadSeq();
   updateSeqUi();
