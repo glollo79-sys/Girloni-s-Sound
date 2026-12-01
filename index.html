@@ -91,8 +91,45 @@
 
     <section id="performSection" class="editor" style="display:none;">
       <div class="editor-info">
-        <span style="color:#8b5cf6;">PERFORM LIVE</span>
-        <span id="statusHint">Prossimo step: fader LED live su master</span>
+        <span style="color:#8b5cf6;">PERFORM LIVE FX (MASTER BUS)</span>
+        <div class="action-group">
+          <button id="holdFxBtn" type="button" class="ctrl-btn">HOLD: OFF</button>
+          <button id="resetFxBtn" type="button" class="ctrl-btn danger-btn">RESET FX</button>
+        </div>
+      </div>
+
+      <div class="fx-grid">
+        <div class="fx-card" data-fx-card="lowpass">
+          <div class="fx-head">
+            <span>LOWPASS</span>
+            <span id="fxValLowpass" class="fx-val">0%</span>
+          </div>
+          <input id="fxLowpass" class="fx-slider" data-fx="lowpass" type="range" min="0" max="1" step="0.01" value="0" />
+        </div>
+
+        <div class="fx-card" data-fx-card="highpass">
+          <div class="fx-head">
+            <span>HIGHPASS</span>
+            <span id="fxValHighpass" class="fx-val">0%</span>
+          </div>
+          <input id="fxHighpass" class="fx-slider" data-fx="highpass" type="range" min="0" max="1" step="0.01" value="0" />
+        </div>
+
+        <div class="fx-card" data-fx-card="delay">
+          <div class="fx-head">
+            <span>DELAY</span>
+            <span id="fxValDelay" class="fx-val">0%</span>
+          </div>
+          <input id="fxDelay" class="fx-slider" data-fx="delay" type="range" min="0" max="1" step="0.01" value="0" />
+        </div>
+
+        <div class="fx-card" data-fx-card="drive">
+          <div class="fx-head">
+            <span>DRIVE</span>
+            <span id="fxValDrive" class="fx-val">0%</span>
+          </div>
+          <input id="fxDrive" class="fx-slider" data-fx="drive" type="range" min="0" max="1" step="0.01" value="0" />
+        </div>
       </div>
     </section>
 
@@ -136,9 +173,9 @@
 
         <h3>3. Flusso di Lavoro Rapido</h3>
         <ul class="legend-list">
-          <li><strong>Campionare, tagliare e bilanciare:</strong> tieni premuto un pad vuoto per registrare, poi regola <b>START</b>, <b>END</b> (bloccati in automatico per non incrociarsi mai) e <b>VOL</b> (funziona in tempo reale anche mentre il pad è in loop). Un Limiter sul Master Bus evita distorsioni quando suoni più pad insieme.</li>
-          <li><strong>Loop e Reverse:</strong> seleziona un pad e attiva <b>LOOP: ON</b> per mandarlo in ciclo continuo oppure <b>REV: ON</b> per riprodurlo al contrario.</li>
-          <li><strong>Sequence Loop e Metronomo:</strong> imposta <b>BPM</b> e <b>BATTUTE</b>, attiva <b>METRO: ON</b> se vuoi il click a tempo (il LED accanto al titolo lampeggia arancione sul primo battito e ciano sugli altri), poi premi <b>REC LOOP: ON</b> e suona i pad a tempo.</li>
+          <li><strong>Campionare, tagliare e bilanciare:</strong> tieni premuto un pad vuoto per registrare, poi regola <b>START</b>, <b>END</b> (bloccati in automatico per non incrociarsi mai) e <b>VOL</b> (funziona in tempo reale anche mentre il pad è in loop). Una testina luminosa scorre sull'onda per mostrarti dove si trova il suono.</li>
+          <li><strong>Sequence Loop e Metronomo:</strong> imposta <b>BPM</b> e <b>BATTUTE</b>, attiva <b>METRO: ON</b> se vuoi il click a tempo (il LED lampeggia arancione sul primo battito e ciano sugli altri), poi premi <b>REC LOOP: ON</b> e suona i pad a tempo.</li>
+          <li><strong>Perform Live FX:</strong> usa i 4 slider (<b>LOWPASS</b>, <b>HIGHPASS</b>, <b>DELAY</b>, <b>DRIVE</b>) per effettare tutti i suoni dal vivo. Con <b>HOLD: OFF</b> l'effetto si azzera appena lasci lo slider; con <b>HOLD: ON</b> resta bloccato finché non lo abbassi o premi <b>RESET FX</b>.</li>
         </ul>
       </div>
     </div>
