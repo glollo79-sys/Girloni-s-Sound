@@ -29,6 +29,9 @@ let lastTriggeredStep = -1;
 let beatLedTimeout = null;
 let playheadRaf = null;
 
+let masterRecTimer = null;
+let masterRecStartMs = 0;
+
 const padsPanelEl = document.getElementById("padsPanel");
 const selectModeBtnEl = document.getElementById("selectModeBtn");
 const selectBannerEl = document.getElementById("selectBanner");
@@ -54,6 +57,7 @@ const fileInputEl = document.getElementById("fileInput");
 const exportKitBtnEl = document.getElementById("exportKitBtn");
 const importKitBtnEl = document.getElementById("importKitBtn");
 const kitFileInputEl = document.getElementById("kitFileInput");
+const recOutBtnEl = document.getElementById("recOutBtn");
 
 const vuMeterEl = document.getElementById("vuMeter");
 const vuPadNameEl = document.getElementById("vuPadName");
@@ -111,6 +115,47 @@ function initVuMeter() {
   requestAnimationFrame(updateVu);
 }
 
+// MASTER OUTPUT RECORDING (.WAV)
+function formatRecTime(ms) {
+  const totalSec = Math.floor(ms / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = String(totalSec % 60).padStart(2, "0");
+  return `${mins}:${secs}`;
+}
+
+recOutBtnEl.addEventListener("click", () => {
+  if (!window.GirloniAudio.isMasterRecording()) {
+    window.GirloniAudio.startMasterRecording();
+    masterRecStartMs = Date.now();
+    recOutBtnEl.classList.add("is-recording");
+    recOutBtnEl.textContent = "■ REC 0:00";
+    masterRecTimer = setInterval(() => {
+      recOutBtnEl.textContent = `■ REC ${formatRecTime(Date.now() - masterRecStartMs)}`;
+    }, 250);
+  } else {
+    if (masterRecTimer) {
+      clearInterval(masterRecTimer);
+      masterRecTimer = null;
+    }
+    recOutBtnEl.classList.remove("is-recording");
+    recOutBtnEl.textContent = "● REC OUT";
+
+    const wavBlob = window.GirloniAudio.stopMasterRecording();
+    if (wavBlob) {
+      const url = URL.createObjectURL(wavBlob);
+      const a = document.createElement("a");
+      const now = new Date();
+      const stamp = `${now.toISOString().slice(0, 10)}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}`;
+      a.href = url;
+      a.download = `girlonis-sound-jam-${stamp}.wav`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+  }
+});
+
 // EXPORT / IMPORT KIT (.JSON)
 exportKitBtnEl.addEventListener("click", () => {
   const payload = {
@@ -152,7 +197,6 @@ kitFileInputEl.addEventListener("change", (e) => {
       stopSequencer();
       stopPlayheadLoop();
 
-      // Svuota cache audio precedente
       Object.keys(padsData).forEach((k) => window.GirloniAudio.clearCache(k));
 
       padsData = parsed.pads || {};
