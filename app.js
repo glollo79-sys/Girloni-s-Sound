@@ -1,10 +1,6 @@
-const BANKS = ["A", "B", "C", "D"];
 const PADS_PER_BANK = 16;
 const LONG_PRESS_MS = 300;
-const STORAGE_KEY = "girlonis_sound_v1";
-const SEQ_KEY = "girlonis_sound_seq_v1";
 
-let audioCtx = null;
 let mediaStream = null;
 let mediaRecorder = null;
 let recChunks = [];
@@ -16,25 +12,24 @@ let activeBank = "A";
 let activeTab = "sample";
 let selectedKey = null;
 
-let activeVoices = {};
+let padsData = {};
+let seqState = { bpm: 120, bars: 2, events: [] };
 
-let seqState = loadSeq();
 let isSeqPlaying = false;
 let isSeqRecording = false;
 let seqLoopStartTime = 0;
 let seqTimer = null;
 let lastTriggeredStep = -1;
 
-let padsData = loadFromStorage();
-let decodedCache = {};
-
 const padGridEl = document.getElementById("padGrid");
 const bankBadgeEl = document.getElementById("bankBadge");
 const selectedLabelEl = document.getElementById("selectedLabel");
 const startRangeEl = document.getElementById("startRange");
 const endRangeEl = document.getElementById("endRange");
+const volRangeEl = document.getElementById("volRange");
 const startValEl = document.getElementById("startVal");
 const endValEl = document.getElementById("endVal");
+const volValEl = document.getElementById("volVal");
 const waveCanvasEl = document.getElementById("waveCanvas");
 const importBtnEl = document.getElementById("importBtn");
 const clearBtnEl = document.getElementById("clearBtn");
@@ -60,149 +55,37 @@ const barsValEl = document.getElementById("barsVal");
 const seqStepLabelEl = document.getElementById("seqStepLabel");
 const seqEventsLabelEl = document.getElementById("seqEventsLabel");
 
-function loadFromStorage() {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-  } catch {
-    return {};
-  }
-}
-
-function saveToStorage() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(padsData));
-  } catch (err) {
-    console.warn("Spazio storage pieno o non disponibile:", err);
-  }
-}
-
-function loadSeq() {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(SEQ_KEY) || "null");
-    if (parsed && Array.isArray(parsed.events)) {
-      return {
-        bpm: parsed.bpm || 120,
-        bars: parsed.bars || 2,
-        events: parsed.events,
-      };
-    }
-  } catch {}
-  return { bpm: 120, bars: 2, events: [] };
-}
-
-function saveSeq() {
-  try {
-    localStorage.setItem(SEQ_KEY, JSON.stringify(seqState));
-  } catch {}
-}
-
-function ensureAudioContext() {
-  if (!audioCtx) {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    audioCtx = new Ctx({ latencyHint: "interactive" });
-  }
-  if (audioCtx.state === "suspended") {
-    audioCtx.resume();
-  }
-}
-
-function createReversedBuffer(buffer) {
-  const reversed = audioCtx.createBuffer(
-    buffer.numberOfChannels,
-    buffer.length,
-    buffer.sampleRate
-  );
-  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-    const src = buffer.getChannelData(ch);
-    const dst = reversed.getChannelData(ch);
-    for (let i = 0, j = src.length - 1; i < src.length; i++, j--) {
-      dst[i] = src[j];
-    }
-  }
-  return reversed;
-}
-
-async function getAudioBuffer(key, wavDataUrl, reversed = false) {
-  const cacheKey = `${key}_${reversed ? "rev" : "fwd"}`;
-  if (decodedCache[cacheKey]) return decodedCache[cacheKey];
-
-  const res = await fetch(wavDataUrl);
-  const arrBuf = await res.arrayBuffer();
-  const baseBuf = await audioCtx.decodeAudioData(arrBuf);
-  const finalBuf = reversed ? createReversedBuffer(baseBuf) : baseBuf;
-  decodedCache[cacheKey] = finalBuf;
-  return finalBuf;
-}
-
-function stopPadVoice(key) {
-  const voice = activeVoices[key];
-  if (voice) {
-    try {
-      voice.stop();
-    } catch {}
-    delete activeVoices[key];
-  }
-  const el = document.querySelector(`[data-pad-key="${key}"]`);
-  if (el) el.classList.remove("playing");
-}
-
 async function playSample(key, { recordToSeq = false } = {}) {
   const item = padsData[key];
   if (!item || !item.wavDataUrl) return;
-  ensureAudioContext();
 
-  if (item.loop && activeVoices[key]) {
-    stopPadVoice(key);
-    return;
-  }
-
-  const isRev = Boolean(item.reverse);
-  const buffer = await getAudioBuffer(key, item.wavDataUrl, isRev);
-  const start = Math.max(0, Math.min(item.start ?? 0, buffer.duration));
-  const end = Math.max(start + 0.02, Math.min(item.end ?? buffer.duration, buffer.duration));
-  const duration = end - start;
-
-  const source = audioCtx.createBufferSource();
-  source.buffer = buffer;
-  source.loop = Boolean(item.loop);
-  if (item.loop) {
-    source.loopStart = start;
-    source.loopEnd = end;
-  }
-  source.connect(audioCtx.destination);
-
-  if (item.loop) {
-    source.start(0, start);
-  } else {
-    source.start(0, start, duration);
-  }
-
-  activeVoices[key] = source;
   const el = document.querySelector(`[data-pad-key="${key}"]`);
-  if (el) el.classList.add("playing");
+  const started = await window.GirloniAudio.playPad(key, item, () => {
+    const currentEl = document.querySelector(`[data-pad-key="${key}"]`);
+    if (currentEl) currentEl.classList.remove("playing");
+  });
 
-  if (recordToSeq && isSeqPlaying && isSeqRecording) {
+  if (el) {
+    el.classList.toggle("playing", started);
+  }
+
+  if (started && recordToSeq && isSeqPlaying && isSeqRecording) {
     const totalSteps = seqState.bars * 16;
     const stepDur = (60 / seqState.bpm) / 4;
     const loopDur = totalSteps * stepDur;
-    const elapsed = (audioCtx.currentTime - seqLoopStartTime) % loopDur;
+    const elapsed = (window.GirloniAudio.getCurrentTime() - seqLoopStartTime) % loopDur;
     const step = Math.floor(elapsed / stepDur) % totalSteps;
     seqState.events.push({ step, key });
-    saveSeq();
+    await window.GirloniStorage.saveSeq(seqState);
     updateSeqUi();
   }
-
-  source.onended = () => {
-    delete activeVoices[key];
-    if (el) el.classList.remove("playing");
-  };
 }
 
 function drawWaveform(buffer, startSec = 0, endSec = 0) {
   const ctx = waveCanvasEl.getContext("2d");
   const dpr = window.devicePixelRatio || 1;
   const width = waveCanvasEl.clientWidth || 300;
-  const height = waveCanvasEl.clientHeight || 48;
+  const height = waveCanvasEl.clientHeight || 72;
 
   waveCanvasEl.width = Math.floor(width * dpr);
   waveCanvasEl.height = Math.floor(height * dpr);
@@ -256,21 +139,21 @@ function drawWaveform(buffer, startSec = 0, endSec = 0) {
 }
 
 async function assignAudioDataUrl(key, dataUrl, customName = null) {
-  ensureAudioContext();
-  stopPadVoice(key);
-  delete decodedCache[`${key}_fwd`];
-  delete decodedCache[`${key}_rev`];
+  window.GirloniAudio.ensureContext();
+  window.GirloniAudio.stopPad(key);
+  window.GirloniAudio.clearCache(key);
 
-  const buf = await getAudioBuffer(key, dataUrl, false);
+  const buf = await window.GirloniAudio.getAudioBuffer(key, dataUrl, false);
   padsData[key] = {
     wavDataUrl: dataUrl,
     name: customName || key,
     start: 0,
     end: buf.duration,
+    volume: 1,
     loop: false,
     reverse: false,
   };
-  saveToStorage();
+  await window.GirloniStorage.savePads(padsData);
   selectedKey = key;
   await syncEditor();
   renderGrid();
@@ -317,7 +200,7 @@ function stopMicRecording(key) {
 }
 
 async function handlePressStart(padNum) {
-  ensureAudioContext();
+  window.GirloniAudio.ensureContext();
   const key = `${activeBank}${padNum}`;
   selectedKey = key;
   await syncEditor();
@@ -368,44 +251,50 @@ async function syncEditor() {
     selectedLabelEl.textContent = selectedKey ? `PAD: ${selectedKey} (vuoto)` : "PAD: nessuno selezionato";
     startRangeEl.value = 0;
     endRangeEl.value = 1;
+    volRangeEl.value = 1;
     startValEl.textContent = "0.00s";
     endValEl.textContent = "0.00s";
+    volValEl.textContent = "100%";
     drawWaveform(null);
     return;
   }
 
-  ensureAudioContext();
   const item = padsData[selectedKey];
-  const buf = await getAudioBuffer(selectedKey, item.wavDataUrl, Boolean(item.reverse));
+  const buf = await window.GirloniAudio.getAudioBuffer(selectedKey, item.wavDataUrl, Boolean(item.reverse));
   const dur = buf.duration;
   const start = item.start ?? 0;
   const end = item.end ?? dur;
+  const vol = typeof item.volume === "number" ? item.volume : 1;
 
   selectedLabelEl.textContent = `${item.name || selectedKey} (${dur.toFixed(2)}s)`;
   startRangeEl.max = dur;
   endRangeEl.max = dur;
   startRangeEl.value = start;
   endRangeEl.value = end;
+  volRangeEl.value = vol;
   startValEl.textContent = `${start.toFixed(2)}s`;
   endValEl.textContent = `${end.toFixed(2)}s`;
+  volValEl.textContent = `${Math.round(vol * 100)}%`;
   drawWaveform(buf, start, end);
 }
 
-loopBtnEl.addEventListener("click", () => {
+loopBtnEl.addEventListener("click", async () => {
   if (!selectedKey || !padsData[selectedKey]) return;
   padsData[selectedKey].loop = !padsData[selectedKey].loop;
   if (!padsData[selectedKey].loop) {
-    stopPadVoice(selectedKey);
+    window.GirloniAudio.stopPad(selectedKey);
+    const el = document.querySelector(`[data-pad-key="${selectedKey}"]`);
+    if (el) el.classList.remove("playing");
   }
-  saveToStorage();
+  await window.GirloniStorage.savePads(padsData);
   updateToggleButtonsUi();
 });
 
 revBtnEl.addEventListener("click", async () => {
   if (!selectedKey || !padsData[selectedKey]) return;
-  stopPadVoice(selectedKey);
+  window.GirloniAudio.stopPad(selectedKey);
   padsData[selectedKey].reverse = !padsData[selectedKey].reverse;
-  saveToStorage();
+  await window.GirloniStorage.savePads(padsData);
   await syncEditor();
 });
 
@@ -414,8 +303,8 @@ startRangeEl.addEventListener("input", async () => {
   const val = parseFloat(startRangeEl.value);
   padsData[selectedKey].start = val;
   startValEl.textContent = `${val.toFixed(2)}s`;
-  saveToStorage();
-  const buf = await getAudioBuffer(selectedKey, padsData[selectedKey].wavDataUrl, Boolean(padsData[selectedKey].reverse));
+  await window.GirloniStorage.savePads(padsData);
+  const buf = await window.GirloniAudio.getAudioBuffer(selectedKey, padsData[selectedKey].wavDataUrl, Boolean(padsData[selectedKey].reverse));
   drawWaveform(buf, val, padsData[selectedKey].end ?? buf.duration);
 });
 
@@ -424,9 +313,17 @@ endRangeEl.addEventListener("input", async () => {
   const val = parseFloat(endRangeEl.value);
   padsData[selectedKey].end = val;
   endValEl.textContent = `${val.toFixed(2)}s`;
-  saveToStorage();
-  const buf = await getAudioBuffer(selectedKey, padsData[selectedKey].wavDataUrl, Boolean(padsData[selectedKey].reverse));
+  await window.GirloniStorage.savePads(padsData);
+  const buf = await window.GirloniAudio.getAudioBuffer(selectedKey, padsData[selectedKey].wavDataUrl, Boolean(padsData[selectedKey].reverse));
   drawWaveform(buf, padsData[selectedKey].start ?? 0, val);
+});
+
+volRangeEl.addEventListener("input", async () => {
+  if (!selectedKey || !padsData[selectedKey]) return;
+  const val = parseFloat(volRangeEl.value);
+  padsData[selectedKey].volume = val;
+  volValEl.textContent = `${Math.round(val * 100)}%`;
+  await window.GirloniStorage.savePads(padsData);
 });
 
 importBtnEl.addEventListener("click", () => {
@@ -451,11 +348,10 @@ fileInputEl.addEventListener("change", (e) => {
 
 clearBtnEl.addEventListener("click", async () => {
   if (!selectedKey || !padsData[selectedKey]) return;
-  stopPadVoice(selectedKey);
+  window.GirloniAudio.stopPad(selectedKey);
+  window.GirloniAudio.clearCache(selectedKey);
   delete padsData[selectedKey];
-  delete decodedCache[`${selectedKey}_fwd`];
-  delete decodedCache[`${selectedKey}_rev`];
-  saveToStorage();
+  await window.GirloniStorage.savePads(padsData);
   await syncEditor();
   renderGrid();
 });
@@ -476,11 +372,11 @@ function updateSeqUi() {
 }
 
 function tickSequencer() {
-  if (!isSeqPlaying || !audioCtx) return;
+  if (!isSeqPlaying) return;
   const totalSteps = seqState.bars * 16;
   const stepDur = (60 / seqState.bpm) / 4;
   const loopDur = totalSteps * stepDur;
-  const elapsed = (audioCtx.currentTime - seqLoopStartTime) % loopDur;
+  const elapsed = (window.GirloniAudio.getCurrentTime() - seqLoopStartTime) % loopDur;
   const currentStep = Math.floor(elapsed / stepDur) % totalSteps;
 
   seqStepLabelEl.textContent = `STEP: ${currentStep + 1} / ${totalSteps}`;
@@ -500,10 +396,10 @@ function tickSequencer() {
 }
 
 function startSequencer() {
-  ensureAudioContext();
+  window.GirloniAudio.ensureContext();
   isSeqPlaying = true;
   lastTriggeredStep = -1;
-  seqLoopStartTime = audioCtx.currentTime;
+  seqLoopStartTime = window.GirloniAudio.getCurrentTime();
   updateSeqUi();
   tickSequencer();
 }
@@ -532,22 +428,22 @@ recSeqBtnEl.addEventListener("click", () => {
   updateSeqUi();
 });
 
-clearSeqBtnEl.addEventListener("click", () => {
+clearSeqBtnEl.addEventListener("click", async () => {
   seqState.events = [];
-  saveSeq();
+  await window.GirloniStorage.saveSeq(seqState);
   updateSeqUi();
 });
 
-bpmRangeEl.addEventListener("input", () => {
+bpmRangeEl.addEventListener("input", async () => {
   seqState.bpm = parseInt(bpmRangeEl.value, 10);
-  saveSeq();
+  await window.GirloniStorage.saveSeq(seqState);
   updateSeqUi();
 });
 
-barsRangeEl.addEventListener("input", () => {
+barsRangeEl.addEventListener("input", async () => {
   seqState.bars = parseInt(barsRangeEl.value, 10);
   seqState.events = seqState.events.filter((ev) => ev.step < seqState.bars * 16);
-  saveSeq();
+  await window.GirloniStorage.saveSeq(seqState);
   updateSeqUi();
 });
 
@@ -591,9 +487,10 @@ function renderGrid() {
     const key = `${activeBank}${i}`;
     const item = padsData[key];
     const hasSample = Boolean(item);
+    const isPlaying = window.GirloniAudio.isPlaying(key);
 
     const btn = document.createElement("button");
-    btn.className = `pad ${hasSample ? "loaded" : ""} ${selectedKey === key ? "selected" : ""}`;
+    btn.className = `pad ${hasSample ? "loaded" : ""} ${selectedKey === key ? "selected" : ""} ${isPlaying ? "playing" : ""}`;
     btn.dataset.padKey = key;
 
     btn.innerHTML = `
@@ -617,5 +514,11 @@ function renderGrid() {
   }
 }
 
-updateSeqUi();
-renderGrid();
+async function init() {
+  padsData = await window.GirloniStorage.loadPads();
+  seqState = await window.GirloniStorage.loadSeq();
+  updateSeqUi();
+  renderGrid();
+}
+
+init();
