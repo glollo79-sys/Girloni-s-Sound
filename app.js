@@ -37,6 +37,7 @@ const loopBtnEl = document.getElementById("loopBtn");
 const revBtnEl = document.getElementById("revBtn");
 const fileInputEl = document.getElementById("fileInput");
 
+const stopAllBtnEl = document.getElementById("stopAllBtn");
 const helpBtnEl = document.getElementById("helpBtn");
 const helpModalEl = document.getElementById("helpModal");
 const closeHelpBtnEl = document.getElementById("closeHelpBtn");
@@ -323,6 +324,7 @@ volRangeEl.addEventListener("input", async () => {
   const val = parseFloat(volRangeEl.value);
   padsData[selectedKey].volume = val;
   volValEl.textContent = `${Math.round(val * 100)}%`;
+  window.GirloniAudio.setPadVolume(selectedKey, val);
   await window.GirloniStorage.savePads(padsData);
 });
 
@@ -354,6 +356,12 @@ clearBtnEl.addEventListener("click", async () => {
   await window.GirloniStorage.savePads(padsData);
   await syncEditor();
   renderGrid();
+});
+
+stopAllBtnEl.addEventListener("click", () => {
+  window.GirloniAudio.stopAll();
+  stopSequencer();
+  document.querySelectorAll(".pad.playing").forEach((el) => el.classList.remove("playing"));
 });
 
 function updateSeqUi() {
