@@ -22,6 +22,11 @@
       </div>
 
       <div class="top-right">
+        <div class="kit-actions">
+          <button id="exportKitBtn" type="button" class="ctrl-btn cyan-btn" title="Salva tutti i banchi e la sequenza in un file">↓ SALVA KIT</button>
+          <button id="importKitBtn" type="button" class="ctrl-btn" title="Carica un kit salvato in precedenza">↑ CARICA KIT</button>
+          <input id="kitFileInput" type="file" accept=".json,application/json" style="display:none;" />
+        </div>
         <div class="bpm-readout">
           <span class="readout-label">BPM</span>
           <span id="topBpmVal" class="readout-val">120</span>
@@ -249,8 +254,9 @@
           <li><strong>Mini-badge <code>LOOP</code> / <code>REV</code>:</strong> visibili direttamente sul pad per sapere al volo quali suoni sono in ciclo o al contrario.</li>
         </ul>
 
-        <h3>2. Modalità SELECT, Rinomina e Fader</h3>
+        <h3>2. Salvataggio Kit, Modalità SELECT e Rinomina</h3>
         <ul class="legend-list">
+          <li><strong>↓ SALVA KIT / ↑ CARICA KIT (in alto a destra):</strong> esporta tutti e 4 i banchi e la sequenza in un file <code>.json</code> per fare backup o spostare i suoni tra PC, iPad e iPhone.</li>
           <li><strong>SELECT: ON (in alto a sinistra):</strong> illumina di ambra il pannello pad. Finché è attivo, cliccare un pad lo seleziona <b>in silenzio</b> senza far partire l'audio, così puoi regolare volume, tagli o nome con calma.</li>
           <li><strong>Rinominare un pad:</strong> seleziona un pad, clicca sul nome in alto nella schermata <b>SAMPLE</b>, digita il nuovo nome e premi Invio.</li>
           <li><strong>Fader verticale VOLUME (a destra):</strong> trascina su/giù per regolare il volume del pad selezionato in tempo reale. Doppio clic/tap per tornare al 100%.</li>
