@@ -9,20 +9,17 @@
   let lowpassFilter = null;
   let highpassFilter = null;
 
-  // Drive
   let driveDryGain = null;
   let driveWetGain = null;
   let waveShaper = null;
   let driveMixNode = null;
 
-  // Crush (Lo-Fi Bitcrusher)
   let crushDryGain = null;
   let crushWetGain = null;
   let crushShaper = null;
   let crushFilter = null;
   let crushMixNode = null;
 
-  // Flange
   let flangeDryGain = null;
   let flangeWetGain = null;
   let flangeDelay = null;
@@ -31,19 +28,16 @@
   let flangeLfoGain = null;
   let flangeMixNode = null;
 
-  // Chop
   let chopGain = null;
   let chopLfo = null;
   let chopLfoGain = null;
 
-  // Delay
   let delayDryGain = null;
   let delayNode = null;
   let delayFeedbackGain = null;
   let delayWetGain = null;
   let delayMixNode = null;
 
-  // Reverb
   let reverbDryGain = null;
   let reverbWetGain = null;
   let reverbConvolver = null;
@@ -56,12 +50,10 @@
   let recRightChunks = [];
   let recLength = 0;
 
-  // Cache condivisa per contenuto (evita di decodificare 8 volte lo stesso brano lungo)
   const decodedCache = new Map();
   const activeVoices = {};
   const allLiveVoices = new Set();
 
-  // Contatori anti-race condition per file lunghi
   let stopAllEpoch = 0;
   const playRequestId = {};
 
@@ -333,13 +325,28 @@
     return new Blob([view], { type: "audio/wav" });
   }
 
+  // Converte un AudioBuffer (o una sua fetta startSec..endSec) in un Blob WAV leggero
+  function audioBufferToWavBlob(audioBuffer, startSec = 0, endSec = null) {
+    const sr = audioBuffer.sampleRate;
+    const sIdx = Math.max(0, Math.min(audioBuffer.length, Math.floor((startSec || 0) * sr)));
+    const eIdx = Math.max(
+      sIdx + 1,
+      Math.min(audioBuffer.length, Math.floor((endSec !== null ? endSec : audioBuffer.duration) * sr))
+    );
+    const len = eIdx - sIdx;
+    const left = audioBuffer.getChannelData(0).subarray(sIdx, eIdx);
+    const right =
+      audioBuffer.numberOfChannels > 1
+        ? audioBuffer.getChannelData(1).subarray(sIdx, eIdx)
+        : left;
+    return encodeWavBlob([left], [right], len, sr);
+  }
+
   async function extractAudioWavFromVideoFile(file) {
     ensureContext();
     const arrBuf = await file.arrayBuffer();
     const decoded = await audioCtx.decodeAudioData(arrBuf);
-    const left = decoded.getChannelData(0);
-    const right = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : left;
-    return encodeWavBlob([left], [right], decoded.length, decoded.sampleRate);
+    return audioBufferToWavBlob(decoded);
   }
 
   function startMasterRecording() {
@@ -448,6 +455,7 @@
   }
 
   function resetAllFx() {
+    if (!audioCtx) return;
     ["lowpass", "highpass", "delay", "drive", "reverb", "crush", "chop", "flange"].forEach((fx) => {
       setPerformFx(fx, 0);
     });
@@ -488,7 +496,7 @@
   }
 
   function clearCache() {
-    // Mantenuto per compatibilità; la cache per contenuto non ha bisogno di svuotamenti per-key
+    decodedCache.clear();
   }
 
   function isPlaying(key) {
@@ -610,7 +618,6 @@
 
     const buffer = await getAudioBuffer(key, item.wavDataUrl, Boolean(item.reverse));
 
-    // Se nel frattempo è stato premuto STOP ALL o un altro clic su questo pad, annulla!
     if (myEpoch !== stopAllEpoch || playRequestId[key] !== myReq) {
       return false;
     }
@@ -730,6 +737,7 @@
     startMasterRecording,
     stopMasterRecording,
     isMasterRecording,
+    audioBufferToWavBlob,
     extractAudioWavFromVideoFile,
   };
 })();
