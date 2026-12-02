@@ -2,7 +2,10 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Girloni's Sound" />
   <title>GIRLONI'S SOUND</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230a0c12'/><rect x='4' y='4' width='10' height='10' rx='2' fill='%2322d3ee'/><rect x='18' y='4' width='10' height='10' rx='2' fill='%23ec4899'/><rect x='4' y='18' width='10' height='10' rx='2' fill='%23a855f7'/><rect x='18' y='18' width='10' height='10' rx='2' fill='%23fb923c'/></svg>" />
   <link rel="stylesheet" href="style.css" />
@@ -14,9 +17,9 @@
       <div class="top-left">
         <div class="brand">
           <span class="title">GIRLONI'S SOUND</span>
-          <span id="projectBadge" class="project-badge" title="Progetto attivo">Nuovo Progetto</span>
         </div>
-        <nav class="nav-tabs">
+
+        <nav class="nav-tabs" aria-label="Modalità principali">
           <button class="tab-btn active" data-tab="sample">SAMPLE</button>
           <button class="tab-btn" data-tab="sequence">SEQUENCE</button>
           <button class="tab-btn" data-tab="perform">PERFORM</button>
@@ -24,33 +27,43 @@
       </div>
 
       <div class="top-right">
-        <div class="kit-actions">
-          <button id="newProjectBtn" type="button" class="ctrl-btn" title="Riporta la console allo stadio zero (Factory Kit su Bank A)">↺ NUOVO</button>
-          <button id="exportKitBtn" type="button" class="ctrl-btn cyan-btn" title="Salva l'intero progetto (pad, tagli e sequenze) in un file .json">↓ SALVA PROG.</button>
-          <button id="importKitBtn" type="button" class="ctrl-btn" title="Carica un progetto .json salvato in precedenza">↑ CARICA</button>
+        <!-- MENU PROGETTO COMPATTO -->
+        <div class="project-menu-wrap">
+          <button id="projectMenuBtn" type="button" class="ctrl-btn project-menu-btn" aria-expanded="false">
+            <span id="projectBadge" class="project-badge-text">Nuovo Progetto</span>
+            <span class="caret">▾</span>
+          </button>
+          <div id="projectDropdown" class="project-dropdown" style="display:none;">
+            <button id="exportKitBtn" type="button" class="dropdown-item cyan-text">↓ Salva Progetto (.json)</button>
+            <button id="importKitBtn" type="button" class="dropdown-item">↑ Carica Progetto (.json)</button>
+            <div class="dropdown-divider"></div>
+            <button id="newProjectBtn" type="button" class="dropdown-item danger-text">↺ Nuovo (Stadio Zero)</button>
+          </div>
           <input id="kitFileInput" type="file" accept=".json,application/json" style="display:none;" />
         </div>
+
         <div class="bpm-readout">
           <span class="readout-label">BPM</span>
           <span id="topBpmVal" class="readout-val">120</span>
         </div>
+
         <button id="recOutBtn" type="button" class="rec-out-btn" title="Registra l'audio live ed esporta il brano in .wav">● REC BRANO</button>
         <button id="stopAllBtn" type="button" class="stop-all-btn" title="Ferma tutti i pad e il sequencer">■ STOP ALL</button>
-        <button id="helpBtn" type="button" class="help-btn" title="Manuale e legenda LED">?</button>
+        <button id="helpBtn" type="button" class="help-btn" title="Manuale rapido">?</button>
       </div>
     </header>
 
-    <!-- 3-COLUMN WORKSPACE -->
-    <div class="workspace">
-      <!-- COLONNA SINISTRA: BANCHI + SELECT + OVERWRITE + KEYS + 16 PAD + VU METER -->
+    <!-- WORKSPACE DINAMICO (3 colonne in SAMPLE, 2 colonne ampie in SEQUENCE / PERFORM) -->
+    <div id="workspace" class="workspace">
+      <!-- COLONNA SINISTRA: BANCHI + MODALITÀ + 16 PAD + VU METER -->
       <section id="padsPanel" class="panel col-pads">
-        <div class="panel-header">
+        <div class="panel-header pads-header">
           <div class="bank-left-group">
             <span id="bankBadge" class="badge">BANK A</span>
-            <button id="selectModeBtn" type="button" class="ctrl-btn" title="Seleziona i pad senza suonarli">SELECT</button>
-            <button id="overwriteModeBtn" type="button" class="ctrl-btn" title="Tieni premuto qualsiasi pad (anche pieno) per riregistrarlo col microfono">MIC REC</button>
-            <button id="keysModeBtn" type="button" class="ctrl-btn" title="Trasforma i 16 pad in una tastiera melodica per il sample selezionato">KEYS</button>
-            <button id="keysScaleBtn" type="button" class="ctrl-btn violet-btn" style="display:none;" title="Cambia scala: Pentatonica / Cromatica">PENTA</button>
+            <button id="selectModeBtn" type="button" class="ctrl-btn mode-btn">SELECT</button>
+            <button id="overwriteModeBtn" type="button" class="ctrl-btn mode-btn">MIC REC</button>
+            <button id="keysModeBtn" type="button" class="ctrl-btn mode-btn">KEYS</button>
+            <button id="keysScaleBtn" type="button" class="ctrl-btn violet-btn mode-btn" style="display:none;">PENTA</button>
           </div>
           <div class="banks" id="bankButtons">
             <button data-bank="A" class="bank-btn active">A</button>
@@ -82,13 +95,13 @@
                 type="text"
                 class="pad-name-input"
                 maxlength="16"
-                placeholder="Nessun pad selezionato"
+                placeholder="Seleziona un pad"
                 disabled
               />
               <span id="padDurationLabel" class="pad-dur-label"></span>
             </div>
             <div class="action-group">
-              <button id="importBtn" type="button" class="ctrl-btn cyan-btn" title="Importa file audio o estrai audio da un video (.mp4/.mov)">IMPORTA AUDIO/VIDEO</button>
+              <button id="importBtn" type="button" class="ctrl-btn cyan-btn">IMPORTA AUDIO/VIDEO</button>
               <button id="clearBtn" type="button" class="ctrl-btn danger-btn">SVUOTA</button>
               <input id="fileInput" type="file" accept="audio/*,video/*" style="display:none;" />
             </div>
@@ -100,10 +113,10 @@
 
           <div class="sample-tools-row">
             <div class="action-group">
-              <button id="chop4Btn" type="button" class="ctrl-btn violet-btn" title="Divide la selezione START-END in 4 pad vuoti con Choke 1">CHOP 4</button>
-              <button id="chop8Btn" type="button" class="ctrl-btn violet-btn" title="Divide la selezione START-END in 8 pad vuoti con Choke 1">CHOP 8</button>
+              <button id="chop4Btn" type="button" class="ctrl-btn violet-btn">CHOP 4</button>
+              <button id="chop8Btn" type="button" class="ctrl-btn violet-btn">CHOP 8</button>
             </div>
-            <button id="resampleBtn" type="button" class="ctrl-btn resample-btn" title="Registra il Master Bus direttamente sul pad selezionato">● RESAMPLE SU PAD</button>
+            <button id="resampleBtn" type="button" class="ctrl-btn resample-btn">● RESAMPLE SU PAD</button>
           </div>
 
           <div class="trim-controls">
@@ -120,7 +133,7 @@
           </div>
         </div>
 
-        <!-- SCHEDA SEQUENCE (8 PATTERN + BARRA LED 16 STEP) -->
+        <!-- SCHEDA SEQUENCE (8 PATTERN + BARRA LED 16 STEP NUMERATA) -->
         <div id="sequenceSection" class="center-view" style="display:none;">
           <div class="panel-header">
             <div class="seq-title-group">
@@ -135,7 +148,6 @@
             </div>
           </div>
 
-          <!-- 8 PATTERN SWITCHER -->
           <div class="pattern-strip" id="seqPatternBtns">
             <button type="button" data-pattern="0" class="pat-btn active">P1</button>
             <button type="button" data-pattern="1" class="pat-btn">P2</button>
@@ -147,7 +159,6 @@
             <button type="button" data-pattern="7" class="pat-btn">P8</button>
           </div>
 
-          <!-- BARRA LED 16 STEP -->
           <div class="seq-led-wrap">
             <div id="seqLedBar" class="seq-led-bar"></div>
           </div>
@@ -156,10 +167,10 @@
             <div class="seq-screen">
               <div class="seq-big-stat">
                 <span class="readout-label">POSIZIONE</span>
-                <span id="seqStepLabel" class="seq-big-val">STEP: -- / --</span>
+                <span id="seqStepLabel" class="seq-big-val">-- / --</span>
               </div>
               <div class="seq-big-stat">
-                <span class="readout-label">EVENTI PATTERN</span>
+                <span class="readout-label">COLPI NEL PATTERN</span>
                 <span id="seqEventsLabel" class="seq-big-val">0</span>
               </div>
             </div>
@@ -179,10 +190,10 @@
           </div>
         </div>
 
-        <!-- SCHEDA PERFORM (LIVE PATTERN SWITCHER + 8 FADER VERTICALI 4x2) -->
+        <!-- SCHEDA PERFORM (LIVE PATTERN SWITCHER + 8 FADER VERTICALI AMPI) -->
         <div id="performSection" class="center-view" style="display:none;">
           <div class="panel-header">
-            <span class="screen-title" style="color:#a78bfa;">PERFORM LIVE FX</span>
+            <span class="screen-title" style="color:#c084fc;">PERFORM LIVE FX</span>
             <div class="action-group">
               <button id="perfPlayBtn" type="button" class="ctrl-btn">PLAY</button>
               <button id="holdFxBtn" type="button" class="ctrl-btn">HOLD: OFF</button>
@@ -190,7 +201,6 @@
             </div>
           </div>
 
-          <!-- CAMBIO PATTERN DAL VIVO ANCHE IN PERFORM -->
           <div class="pattern-strip compact" id="perfPatternBtns">
             <button type="button" data-pattern="0" class="pat-btn active">P1</button>
             <button type="button" data-pattern="1" class="pat-btn">P2</button>
@@ -278,8 +288,8 @@
         </div>
       </section>
 
-      <!-- COLONNA DESTRA: PAD CTRL PRO CON MICRO-RESET -->
-      <aside class="panel col-controls">
+      <!-- COLONNA DESTRA: PAD CTRL (visibile solo in SAMPLE per dare respiro su iPad) -->
+      <aside id="padCtrlPanel" class="panel col-controls">
         <div class="panel-header">
           <span class="screen-title">PAD CTRL</span>
         </div>
@@ -287,66 +297,66 @@
         <div class="pad-faders-2x2">
           <div class="mini-fader-box">
             <span class="mini-label">VOL</span>
-            <div class="fader-stage">
-              <div id="volFaderTrack" class="vfader-track mini-track" data-vfader="vol" data-min="0" data-max="1.5" data-default="1">
-                <div id="volFaderFill" class="vfader-fill cyan-fill" style="height: 66.6%;"></div>
-                <div id="volFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 66.6%;"></div>
-              </div>
-              <button id="resetVolBtn" type="button" class="fader-reset-btn" style="bottom: 66.6%;" title="Riporta Volume a 100%">↺</button>
+            <div id="volFaderTrack" class="vfader-track mini-track" data-vfader="vol" data-min="0" data-max="1.5" data-default="1">
+              <div id="volFaderFill" class="vfader-fill cyan-fill" style="height: 66.6%;"></div>
+              <div id="volFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 66.6%;"></div>
             </div>
-            <span id="volVal" class="mini-val">100%</span>
+            <div class="mini-val-row">
+              <span id="volVal" class="mini-val">100%</span>
+              <button id="resetVolBtn" type="button" class="fader-reset-btn" title="Reset Volume (100%)">↺</button>
+            </div>
           </div>
 
           <div class="mini-fader-box">
             <span class="mini-label">PITCH</span>
-            <div class="fader-stage">
-              <div id="pitchFaderTrack" class="vfader-track mini-track" data-vfader="pitch" data-min="-12" data-max="12" data-default="0">
-                <div id="pitchFaderFill" class="vfader-fill" style="height: 50%;"></div>
-                <div id="pitchFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 50%;"></div>
-              </div>
-              <button id="resetPitchBtn" type="button" class="fader-reset-btn" style="bottom: 50%;" title="Riporta Pitch a 0 st">↺</button>
+            <div id="pitchFaderTrack" class="vfader-track mini-track" data-vfader="pitch" data-min="-12" data-max="12" data-default="0">
+              <div id="pitchFaderFill" class="vfader-fill" style="height: 50%;"></div>
+              <div id="pitchFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 50%;"></div>
             </div>
-            <span id="pitchVal" class="mini-val">0 st</span>
+            <div class="mini-val-row">
+              <span id="pitchVal" class="mini-val">0 st</span>
+              <button id="resetPitchBtn" type="button" class="fader-reset-btn" title="Reset Pitch (0)">↺</button>
+            </div>
           </div>
 
           <div class="mini-fader-box">
             <span class="mini-label">PAN</span>
-            <div class="fader-stage">
-              <div id="panFaderTrack" class="vfader-track mini-track" data-vfader="pan" data-min="-1" data-max="1" data-default="0">
-                <div id="panFaderFill" class="vfader-fill cyan-fill" style="height: 50%;"></div>
-                <div id="panFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 50%;"></div>
-              </div>
-              <button id="resetPanBtn" type="button" class="fader-reset-btn" style="bottom: 50%;" title="Riporta Pan al Centro">↺</button>
+            <div id="panFaderTrack" class="vfader-track mini-track" data-vfader="pan" data-min="-1" data-max="1" data-default="0">
+              <div id="panFaderFill" class="vfader-fill cyan-fill" style="height: 50%;"></div>
+              <div id="panFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 50%;"></div>
             </div>
-            <span id="panVal" class="mini-val">C</span>
+            <div class="mini-val-row">
+              <span id="panVal" class="mini-val">C</span>
+              <button id="resetPanBtn" type="button" class="fader-reset-btn" title="Reset Pan (Centro)">↺</button>
+            </div>
           </div>
 
           <div class="mini-fader-box">
             <span class="mini-label">TONE</span>
-            <div class="fader-stage">
-              <div id="toneFaderTrack" class="vfader-track mini-track" data-vfader="tone" data-min="-1" data-max="1" data-default="0">
-                <div id="toneFaderFill" class="vfader-fill" style="height: 50%;"></div>
-                <div id="toneFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 50%;"></div>
-              </div>
-              <button id="resetToneBtn" type="button" class="fader-reset-btn" style="bottom: 50%;" title="Riporta Tone a 0 (Neutro)">↺</button>
+            <div id="toneFaderTrack" class="vfader-track mini-track" data-vfader="tone" data-min="-1" data-max="1" data-default="0">
+              <div id="toneFaderFill" class="vfader-fill" style="height: 50%;"></div>
+              <div id="toneFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 50%;"></div>
             </div>
-            <span id="toneVal" class="mini-val">0</span>
+            <div class="mini-val-row">
+              <span id="toneVal" class="mini-val">0</span>
+              <button id="resetToneBtn" type="button" class="fader-reset-btn" title="Reset Tone (0)">↺</button>
+            </div>
           </div>
         </div>
 
         <!-- ATTACK & RELEASE -->
         <div class="env-wrap">
           <div class="env-row">
-            <span>ATK</span>
+            <span class="env-lbl">ATK</span>
             <input id="atkRange" type="range" min="0.005" max="0.5" step="0.005" value="0.005" />
-            <span id="atkVal">5ms</span>
-            <button id="resetAtkBtn" type="button" class="env-reset-btn" title="Reset Attack">↺</button>
+            <span id="atkVal" class="env-val">5ms</span>
+            <button id="resetAtkBtn" type="button" class="fader-reset-btn" title="Reset Attack">↺</button>
           </div>
           <div class="env-row">
-            <span>REL</span>
+            <span class="env-lbl">REL</span>
             <input id="relRange" type="range" min="0.01" max="0.8" step="0.01" value="0.03" />
-            <span id="relVal">30ms</span>
-            <button id="resetRelBtn" type="button" class="env-reset-btn" title="Reset Release">↺</button>
+            <span id="relVal" class="env-val">30ms</span>
+            <button id="resetRelBtn" type="button" class="fader-reset-btn" title="Reset Release">↺</button>
           </div>
         </div>
 
@@ -399,8 +409,7 @@
       <div class="modal-body">
         <h3>1. Progetti, Brani e Stadio Zero</h3>
         <ul class="legend-list">
-          <li><strong>↺ NUOVO:</strong> riporta la console allo stadio zero (Factory Kit da 16 suoni su <b>BANK A</b>, B/C/D vuoti, FX e sequencer azzerati).</li>
-          <li><strong>↓ SALVA PROG. / ↑ CARICA:</strong> salva/ricarica l'intero progetto (pad, tagli e tutti gli 8 pattern) in un file <code>.json</code>.</li>
+          <li><strong>Menu PROGETTO ▾:</strong> salva o carica il progetto (<code>.json</code>) oppure scegli <b>Nuovo (Stadio Zero)</b> per ricaricare i 16 suoni di fabbrica sul <b>BANK A</b>.</li>
           <li><strong>● REC BRANO:</strong> registra in tempo reale tutto ciò che suoni e scarica il file audio <code>.wav</code>.</li>
         </ul>
 
@@ -408,14 +417,13 @@
         <ul class="legend-list">
           <li><strong>SELECT:</strong> seleziona i pad in silenzio senza far partire l'audio.</li>
           <li><strong>MIC REC:</strong> tieni premuto 0,3s su qualsiasi pad (anche pieno) per riregistrarci subito sopra dal microfono.</li>
-          <li><strong>KEYS (PENTA / CROM):</strong> trasforma i 16 pad in una tastiera melodica sul sample selezionato; puoi anche registrare melodie direttamente nel sequencer.</li>
+          <li><strong>KEYS (PENTA / CROM):</strong> trasforma i 16 pad in una tastiera melodica sul sample selezionato.</li>
         </ul>
 
         <h3>3. Sequencer a 8 Pattern & PERFORM</h3>
         <ul class="legend-list">
           <li><strong>P1 – P8:</strong> crea fino a 8 pattern diversi e cambiali al volo dal vivo sia in <b>SEQUENCE</b> che in <b>PERFORM</b>.</li>
-          <li><strong>Barra LED 16 Step:</strong> mostra la posizione del loop in tempo reale e i passi dove hai registrato dei colpi.</li>
-          <li><strong>PAD CTRL (↺):</strong> clicca i micro-pulsanti <b>↺</b> per riportare subito al neutro VOL, PITCH, PAN, TONE, ATK o REL.</li>
+          <li><strong>PAD CTRL (↺):</strong> visibile in <b>SAMPLE</b>; tocca i tasti <b>↺</b> per riportare subito al neutro VOL, PITCH, PAN, TONE, ATK o REL.</li>
         </ul>
       </div>
     </div>
