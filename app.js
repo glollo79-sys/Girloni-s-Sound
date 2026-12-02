@@ -44,10 +44,35 @@ const startRangeEl = document.getElementById("startRange");
 const endRangeEl = document.getElementById("endRange");
 const startValEl = document.getElementById("startVal");
 const endValEl = document.getElementById("endVal");
+
+// PAD CTRL PRO elements
 const volValEl = document.getElementById("volVal");
 const volFaderTrackEl = document.getElementById("volFaderTrack");
 const volFaderFillEl = document.getElementById("volFaderFill");
 const volFaderThumbEl = document.getElementById("volFaderThumb");
+
+const pitchValEl = document.getElementById("pitchVal");
+const pitchFaderTrackEl = document.getElementById("pitchFaderTrack");
+const pitchFaderFillEl = document.getElementById("pitchFaderFill");
+const pitchFaderThumbEl = document.getElementById("pitchFaderThumb");
+
+const panValEl = document.getElementById("panVal");
+const panFaderTrackEl = document.getElementById("panFaderTrack");
+const panFaderFillEl = document.getElementById("panFaderFill");
+const panFaderThumbEl = document.getElementById("panFaderThumb");
+
+const toneValEl = document.getElementById("toneVal");
+const toneFaderTrackEl = document.getElementById("toneFaderTrack");
+const toneFaderFillEl = document.getElementById("toneFaderFill");
+const toneFaderThumbEl = document.getElementById("toneFaderThumb");
+
+const atkRangeEl = document.getElementById("atkRange");
+const relRangeEl = document.getElementById("relRange");
+const atkValEl = document.getElementById("atkVal");
+const relValEl = document.getElementById("relVal");
+const chokeButtonsEl = document.getElementById("chokeButtons");
+const oneShotBtnEl = document.getElementById("oneShotBtn");
+
 const waveCanvasEl = document.getElementById("waveCanvas");
 const importBtnEl = document.getElementById("importBtn");
 const clearBtnEl = document.getElementById("clearBtn");
@@ -161,7 +186,7 @@ recOutBtnEl.addEventListener("click", () => {
 exportKitBtnEl.addEventListener("click", () => {
   const payload = {
     app: "GIRLONI'S SOUND",
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     pads: padsData,
     seq: seqState,
@@ -258,11 +283,9 @@ padNameInputEl.addEventListener("keydown", (e) => {
   }
 });
 
-// HELPER FADER VERTICALE
+// VISUAL HELPERS FOR PAD CTRL FADERS
 function setVolFaderVisual(val) {
-  const min = 0;
-  const max = 1.5;
-  const pct = Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
+  const pct = Math.max(0, Math.min(100, (val / 1.5) * 100));
   volFaderFillEl.style.height = `${pct}%`;
   volFaderThumbEl.style.bottom = `${pct}%`;
   volValEl.textContent = `${Math.round(val * 100)}%`;
@@ -271,6 +294,32 @@ function setVolFaderVisual(val) {
     const padFill = document.querySelector(`[data-pad-key="${selectedKey}"] .pad-vol-fill`);
     if (padFill) padFill.style.width = `${pct}%`;
   }
+}
+
+function setPitchFaderVisual(semitones) {
+  const pct = Math.max(0, Math.min(100, ((semitones + 12) / 24) * 100));
+  pitchFaderFillEl.style.height = `${pct}%`;
+  pitchFaderThumbEl.style.bottom = `${pct}%`;
+  const rounded = Math.round(semitones * 10) / 10;
+  pitchValEl.textContent = `${rounded > 0 ? "+" : ""}${rounded} st`;
+}
+
+function setPanFaderVisual(pan) {
+  const pct = Math.max(0, Math.min(100, ((pan + 1) / 2) * 100));
+  panFaderFillEl.style.height = `${pct}%`;
+  panFaderThumbEl.style.bottom = `${pct}%`;
+  const p = Math.round(pan * 100);
+  if (Math.abs(p) < 4) panValEl.textContent = "C";
+  else panValEl.textContent = p < 0 ? `${Math.abs(p)}L` : `${p}R`;
+}
+
+function setToneFaderVisual(tone) {
+  const pct = Math.max(0, Math.min(100, ((tone + 1) / 2) * 100));
+  toneFaderFillEl.style.height = `${pct}%`;
+  toneFaderThumbEl.style.bottom = `${pct}%`;
+  const t = Math.round(tone * 100);
+  if (Math.abs(t) < 4) toneValEl.textContent = "0";
+  else toneValEl.textContent = t < 0 ? `LP ${Math.abs(t)}` : `HP ${t}`;
 }
 
 function bindVerticalFader(trackEl, { onChange, onRelease, onDoubleClick }) {
@@ -314,7 +363,7 @@ function bindVerticalFader(trackEl, { onChange, onRelease, onDoubleClick }) {
   }
 }
 
-// VOLUME VERTICAL FADER
+// BIND PAD CTRL FADERS
 bindVerticalFader(volFaderTrackEl, {
   onChange: async (val) => {
     if (!selectedKey || !padsData[selectedKey]) return;
@@ -331,6 +380,97 @@ bindVerticalFader(volFaderTrackEl, {
     window.GirloniAudio.setPadVolume(selectedKey, 1);
     await window.GirloniStorage.savePads(padsData);
   },
+});
+
+bindVerticalFader(pitchFaderTrackEl, {
+  onChange: async (val) => {
+    if (!selectedKey || !padsData[selectedKey]) return;
+    const snapped = Math.round(val * 2) / 2; // step da mezzo semitono
+    padsData[selectedKey].pitch = snapped;
+    setPitchFaderVisual(snapped);
+    window.GirloniAudio.setPadPitch(selectedKey, snapped);
+    await window.GirloniStorage.savePads(padsData);
+  },
+  onDoubleClick: async () => {
+    if (!selectedKey || !padsData[selectedKey]) return;
+    padsData[selectedKey].pitch = 0;
+    setPitchFaderVisual(0);
+    window.GirloniAudio.setPadPitch(selectedKey, 0);
+    await window.GirloniStorage.savePads(padsData);
+  },
+});
+
+bindVerticalFader(panFaderTrackEl, {
+  onChange: async (val) => {
+    if (!selectedKey || !padsData[selectedKey]) return;
+    const rounded = Math.round(val * 100) / 100;
+    padsData[selectedKey].pan = rounded;
+    setPanFaderVisual(rounded);
+    window.GirloniAudio.setPadPan(selectedKey, rounded);
+    await window.GirloniStorage.savePads(padsData);
+  },
+  onDoubleClick: async () => {
+    if (!selectedKey || !padsData[selectedKey]) return;
+    padsData[selectedKey].pan = 0;
+    setPanFaderVisual(0);
+    window.GirloniAudio.setPadPan(selectedKey, 0);
+    await window.GirloniStorage.savePads(padsData);
+  },
+});
+
+bindVerticalFader(toneFaderTrackEl, {
+  onChange: async (val) => {
+    if (!selectedKey || !padsData[selectedKey]) return;
+    const rounded = Math.round(val * 100) / 100;
+    padsData[selectedKey].tone = rounded;
+    setToneFaderVisual(rounded);
+    window.GirloniAudio.setPadTone(selectedKey, rounded);
+    await window.GirloniStorage.savePads(padsData);
+  },
+  onDoubleClick: async () => {
+    if (!selectedKey || !padsData[selectedKey]) return;
+    padsData[selectedKey].tone = 0;
+    setToneFaderVisual(0);
+    window.GirloniAudio.setPadTone(selectedKey, 0);
+    await window.GirloniStorage.savePads(padsData);
+  },
+});
+
+// ATTACK & RELEASE
+atkRangeEl.addEventListener("input", async () => {
+  if (!selectedKey || !padsData[selectedKey]) return;
+  const val = parseFloat(atkRangeEl.value);
+  padsData[selectedKey].attack = val;
+  atkValEl.textContent = `${Math.round(val * 1000)}ms`;
+  await window.GirloniStorage.savePads(padsData);
+});
+
+relRangeEl.addEventListener("input", async () => {
+  if (!selectedKey || !padsData[selectedKey]) return;
+  const val = parseFloat(relRangeEl.value);
+  padsData[selectedKey].release = val;
+  relValEl.textContent = `${Math.round(val * 1000)}ms`;
+  await window.GirloniStorage.savePads(padsData);
+});
+
+// CHOKE GROUP
+chokeButtonsEl.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-choke]");
+  if (!btn || !selectedKey || !padsData[selectedKey]) return;
+  const chokeVal = btn.dataset.choke;
+  padsData[selectedKey].choke = chokeVal;
+  await window.GirloniStorage.savePads(padsData);
+  updateToggleButtonsUi();
+  renderGrid();
+});
+
+// 1-SHOT SWITCH
+oneShotBtnEl.addEventListener("click", async () => {
+  if (!selectedKey || !padsData[selectedKey]) return;
+  const current = padsData[selectedKey].oneShot !== false;
+  padsData[selectedKey].oneShot = !current;
+  await window.GirloniStorage.savePads(padsData);
+  updateToggleButtonsUi();
 });
 
 // PERFORM FX VERTICAL FADERS (8 FX)
@@ -558,6 +698,13 @@ async function assignAudioDataUrl(key, dataUrl, customName = null) {
     start: 0,
     end: buf.duration,
     volume: 1,
+    pitch: 0,
+    pan: 0,
+    tone: 0,
+    attack: 0.005,
+    release: 0.03,
+    choke: "off",
+    oneShot: true,
     loop: false,
     reverse: false,
   };
@@ -640,18 +787,33 @@ function handlePressEnd(padNum) {
   } else if (recordingKey === key) {
     recordingKey = null;
   }
+
+  // Modalità Gate (1-SHOT OFF): ferma il suono al rilascio
+  const item = padsData[key];
+  if (item && item.oneShot === false && !item.loop && window.GirloniAudio.isPlaying(key)) {
+    window.GirloniAudio.releasePad(key, typeof item.release === "number" ? item.release : 0.05);
+  }
 }
 
 function updateToggleButtonsUi() {
   const item = selectedKey ? padsData[selectedKey] : null;
   const loopOn = Boolean(item?.loop);
   const revOn = Boolean(item?.reverse);
+  const oneShotOn = item ? item.oneShot !== false : true;
+  const chokeVal = item?.choke || "off";
 
   loopBtnEl.classList.toggle("is-on-cyan", loopOn);
   loopBtnEl.setAttribute("aria-pressed", String(loopOn));
 
   revBtnEl.classList.toggle("is-on-violet", revOn);
   revBtnEl.setAttribute("aria-pressed", String(revOn));
+
+  oneShotBtnEl.classList.toggle("is-on-cyan", oneShotOn);
+  oneShotBtnEl.setAttribute("aria-pressed", String(oneShotOn));
+
+  chokeButtonsEl.querySelectorAll("[data-choke]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.choke === String(chokeVal));
+  });
 }
 
 async function syncEditor() {
@@ -670,6 +832,13 @@ async function syncEditor() {
     startValEl.textContent = "0.00s";
     endValEl.textContent = "0.00s";
     setVolFaderVisual(1);
+    setPitchFaderVisual(0);
+    setPanFaderVisual(0);
+    setToneFaderVisual(0);
+    atkRangeEl.value = 0.005;
+    relRangeEl.value = 0.03;
+    atkValEl.textContent = "5ms";
+    relValEl.textContent = "30ms";
     drawWaveform(null);
     return;
   }
@@ -682,6 +851,11 @@ async function syncEditor() {
   const start = item.start ?? 0;
   const end = item.end ?? dur;
   const vol = typeof item.volume === "number" ? item.volume : 1;
+  const pitch = typeof item.pitch === "number" ? item.pitch : 0;
+  const pan = typeof item.pan === "number" ? item.pan : 0;
+  const tone = typeof item.tone === "number" ? item.tone : 0;
+  const atk = typeof item.attack === "number" ? item.attack : 0.005;
+  const rel = typeof item.release === "number" ? item.release : 0.03;
 
   padNameInputEl.disabled = false;
   padNameInputEl.value = item.name || selectedKey;
@@ -693,7 +867,16 @@ async function syncEditor() {
   endRangeEl.value = end;
   startValEl.textContent = `${start.toFixed(2)}s`;
   endValEl.textContent = `${end.toFixed(2)}s`;
+
   setVolFaderVisual(vol);
+  setPitchFaderVisual(pitch);
+  setPanFaderVisual(pan);
+  setToneFaderVisual(tone);
+
+  atkRangeEl.value = atk;
+  relRangeEl.value = rel;
+  atkValEl.textContent = `${Math.round(atk * 1000)}ms`;
+  relValEl.textContent = `${Math.round(rel * 1000)}ms`;
 
   const playheadSec = window.GirloniAudio.getPadPlayhead(selectedKey);
   drawWaveform(buf, start, end, playheadSec);
@@ -994,10 +1177,16 @@ function renderGrid() {
     btn.className = `pad ${hasSample ? "loaded" : ""} ${selectedKey === key ? "selected" : ""} ${isPlaying ? "playing" : ""}`;
     btn.dataset.padKey = key;
 
+    const chokeBadge =
+      hasSample && item.choke && item.choke !== "off"
+        ? `<span class="pad-badge choke-badge">C${item.choke}</span>`
+        : "";
+
     const badgesHtml = hasSample
       ? `<div class="pad-badges">
           ${item.loop ? '<span class="pad-badge loop-badge">LOOP</span>' : ""}
           ${item.reverse ? '<span class="pad-badge rev-badge">REV</span>' : ""}
+          ${chokeBadge}
         </div>`
       : "";
 
