@@ -42,13 +42,15 @@
 
     <!-- 3-COLUMN WORKSPACE -->
     <div class="workspace">
-      <!-- COLONNA SINISTRA: BANCHI + SELECT + MIC OVERWRITE + 16 PAD + VU METER -->
+      <!-- COLONNA SINISTRA: BANCHI + SELECT + OVERWRITE + KEYS + 16 PAD + VU METER -->
       <section id="padsPanel" class="panel col-pads">
         <div class="panel-header">
           <div class="bank-left-group">
             <span id="bankBadge" class="badge">BANK A</span>
-            <button id="selectModeBtn" type="button" class="ctrl-btn" title="Seleziona i pad senza suonarli">SELECT: OFF</button>
-            <button id="overwriteModeBtn" type="button" class="ctrl-btn" title="Tieni premuto qualsiasi pad (anche pieno) per riregistrarlo col microfono">MIC OVERWRITE: OFF</button>
+            <button id="selectModeBtn" type="button" class="ctrl-btn" title="Seleziona i pad senza suonarli">SELECT</button>
+            <button id="overwriteModeBtn" type="button" class="ctrl-btn" title="Tieni premuto qualsiasi pad (anche pieno) per riregistrarlo col microfono">MIC REC</button>
+            <button id="keysModeBtn" type="button" class="ctrl-btn" title="Trasforma i 16 pad in una tastiera melodica per il sample selezionato">KEYS</button>
+            <button id="keysScaleBtn" type="button" class="ctrl-btn violet-btn" style="display:none;" title="Cambia scala: Pentatonica / Cromatica">PENTA</button>
           </div>
           <div class="banks" id="bankButtons">
             <button data-bank="A" class="bank-btn active">A</button>
@@ -118,19 +120,36 @@
           </div>
         </div>
 
-        <!-- SCHEDA SEQUENCE -->
+        <!-- SCHEDA SEQUENCE (8 PATTERN + BARRA LED 16 STEP) -->
         <div id="sequenceSection" class="center-view" style="display:none;">
           <div class="panel-header">
             <div class="seq-title-group">
-              <span class="screen-title">SEQUENCE LOOP</span>
+              <span class="screen-title">SEQUENCE</span>
               <span id="beatLed" class="beat-led" title="Indicatore battito"></span>
             </div>
             <div class="action-group">
               <button id="metroBtn" type="button" class="ctrl-btn">METRO: OFF</button>
               <button id="playSeqBtn" type="button" class="ctrl-btn play-btn">PLAY</button>
               <button id="recSeqBtn" type="button" class="ctrl-btn rec-btn">REC LOOP: OFF</button>
-              <button id="clearSeqBtn" type="button" class="ctrl-btn">PULISCI</button>
+              <button id="clearSeqBtn" type="button" class="ctrl-btn danger-btn">PULISCI</button>
             </div>
+          </div>
+
+          <!-- 8 PATTERN SWITCHER -->
+          <div class="pattern-strip" id="seqPatternBtns">
+            <button type="button" data-pattern="0" class="pat-btn active">P1</button>
+            <button type="button" data-pattern="1" class="pat-btn">P2</button>
+            <button type="button" data-pattern="2" class="pat-btn">P3</button>
+            <button type="button" data-pattern="3" class="pat-btn">P4</button>
+            <button type="button" data-pattern="4" class="pat-btn">P5</button>
+            <button type="button" data-pattern="5" class="pat-btn">P6</button>
+            <button type="button" data-pattern="6" class="pat-btn">P7</button>
+            <button type="button" data-pattern="7" class="pat-btn">P8</button>
+          </div>
+
+          <!-- BARRA LED 16 STEP -->
+          <div class="seq-led-wrap">
+            <div id="seqLedBar" class="seq-led-bar"></div>
           </div>
 
           <div class="seq-body">
@@ -140,8 +159,8 @@
                 <span id="seqStepLabel" class="seq-big-val">STEP: -- / --</span>
               </div>
               <div class="seq-big-stat">
-                <span class="readout-label">COLPI REGISTRATI</span>
-                <span id="seqEventsLabel" class="seq-big-val">EVENTI: 0</span>
+                <span class="readout-label">EVENTI PATTERN</span>
+                <span id="seqEventsLabel" class="seq-big-val">0</span>
               </div>
             </div>
 
@@ -160,14 +179,27 @@
           </div>
         </div>
 
-        <!-- SCHEDA PERFORM (8 FADER VERTICALI 4x2) -->
+        <!-- SCHEDA PERFORM (LIVE PATTERN SWITCHER + 8 FADER VERTICALI 4x2) -->
         <div id="performSection" class="center-view" style="display:none;">
           <div class="panel-header">
-            <span class="screen-title" style="color:#a78bfa;">PERFORM LIVE FX (8)</span>
+            <span class="screen-title" style="color:#a78bfa;">PERFORM LIVE FX</span>
             <div class="action-group">
+              <button id="perfPlayBtn" type="button" class="ctrl-btn">PLAY</button>
               <button id="holdFxBtn" type="button" class="ctrl-btn">HOLD: OFF</button>
               <button id="resetFxBtn" type="button" class="ctrl-btn danger-btn">RESET FX</button>
             </div>
+          </div>
+
+          <!-- CAMBIO PATTERN DAL VIVO ANCHE IN PERFORM -->
+          <div class="pattern-strip compact" id="perfPatternBtns">
+            <button type="button" data-pattern="0" class="pat-btn active">P1</button>
+            <button type="button" data-pattern="1" class="pat-btn">P2</button>
+            <button type="button" data-pattern="2" class="pat-btn">P3</button>
+            <button type="button" data-pattern="3" class="pat-btn">P4</button>
+            <button type="button" data-pattern="4" class="pat-btn">P5</button>
+            <button type="button" data-pattern="5" class="pat-btn">P6</button>
+            <button type="button" data-pattern="6" class="pat-btn">P7</button>
+            <button type="button" data-pattern="7" class="pat-btn">P8</button>
           </div>
 
           <div class="fx-faders-grid">
@@ -359,7 +391,7 @@
       <div class="modal-header">
         <div>
           <div class="modal-title">MANUALE — GIRLONI'S SOUND</div>
-          <div class="modal-sub">Guida rapida ai controlli hardware, progetti e campionamento</div>
+          <div class="modal-sub">Guida rapida a progetti, 8 pattern, tastiera KEYS e live FX</div>
         </div>
         <button id="closeHelpBtn" type="button" class="close-btn">CHIUDI ✕</button>
       </div>
@@ -367,23 +399,23 @@
       <div class="modal-body">
         <h3>1. Progetti, Brani e Stadio Zero</h3>
         <ul class="legend-list">
-          <li><strong>↺ NUOVO:</strong> riporta la console allo stadio zero (azzera FX e sequencer, ricarica i 16 suoni di fabbrica sul <b>BANK A</b> e svuota B, C, D).</li>
-          <li><strong>↓ SALVA PROG. / ↑ CARICA:</strong> salva l'intero ecosistema (tutti i pad, i tagli e le sequenze) in un file <code>.json</code> con il nome del tuo progetto, per riaprirlo quando vuoi.</li>
-          <li><strong>● REC BRANO:</strong> registra in tempo reale tutto ciò che suoni (inclusi gli effetti <b>PERFORM</b>) e scarica subito il file audio <code>.wav</code>.</li>
+          <li><strong>↺ NUOVO:</strong> riporta la console allo stadio zero (Factory Kit da 16 suoni su <b>BANK A</b>, B/C/D vuoti, FX e sequencer azzerati).</li>
+          <li><strong>↓ SALVA PROG. / ↑ CARICA:</strong> salva/ricarica l'intero progetto (pad, tagli e tutti gli 8 pattern) in un file <code>.json</code>.</li>
+          <li><strong>● REC BRANO:</strong> registra in tempo reale tutto ciò che suoni e scarica il file audio <code>.wav</code>.</li>
         </ul>
 
-        <h3>2. Pad, SELECT e MIC OVERWRITE</h3>
+        <h3>2. Modalità Pad (SELECT, MIC REC, KEYS)</h3>
         <ul class="legend-list">
-          <li><strong>SELECT: ON:</strong> clicca i pad in silenzio per regolarli senza far partire l'audio.</li>
-          <li><strong>MIC OVERWRITE: ON:</strong> tieni premuto 0,3s su <b>qualsiasi</b> pad (anche pieno) per cancellarlo e riregistrarci subito sopra dal microfono.</li>
-          <li><strong>IMPORTA AUDIO/VIDEO & CHOP:</strong> importa brani audio o video (es. registrazioni schermo) e usa <b>CHOP 4 / 8</b> per ritagliarli su pad vuoti già pronti con <b>CHOKE 1</b>.</li>
+          <li><strong>SELECT:</strong> seleziona i pad in silenzio senza far partire l'audio.</li>
+          <li><strong>MIC REC:</strong> tieni premuto 0,3s su qualsiasi pad (anche pieno) per riregistrarci subito sopra dal microfono.</li>
+          <li><strong>KEYS (PENTA / CROM):</strong> trasforma i 16 pad in una tastiera melodica sul sample selezionato; puoi anche registrare melodie direttamente nel sequencer.</li>
         </ul>
 
-        <h3>3. Pannello PAD CTRL (a destra)</h3>
+        <h3>3. Sequencer a 8 Pattern & PERFORM</h3>
         <ul class="legend-list">
-          <li><strong>Micro-pulsanti ↺:</strong> clicca il piccolo tasto <b>↺</b> a fianco di VOL, PITCH, PAN, TONE, ATK o REL per riportare subito quel parametro al valore neutro.</li>
-          <li><strong>CHOKE (OFF / 1 / 2):</strong> i pad nello stesso gruppo si zittiscono a vicenda.</li>
-          <li><strong>1-SHOT:</strong> acceso = un tocco suona tutto; spento = il suono si ferma appena lasci il dito/mouse.</li>
+          <li><strong>P1 – P8:</strong> crea fino a 8 pattern diversi e cambiali al volo dal vivo sia in <b>SEQUENCE</b> che in <b>PERFORM</b>.</li>
+          <li><strong>Barra LED 16 Step:</strong> mostra la posizione del loop in tempo reale e i passi dove hai registrato dei colpi.</li>
+          <li><strong>PAD CTRL (↺):</strong> clicca i micro-pulsanti <b>↺</b> per riportare subito al neutro VOL, PITCH, PAN, TONE, ATK o REL.</li>
         </ul>
       </div>
     </div>
