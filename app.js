@@ -2,6 +2,7 @@ const PADS_PER_BANK = 16;
 const LONG_PRESS_MS = 300;
 const MIN_SLICE_GAP = 0.05;
 const VU_SEGMENTS = 20;
+const ALL_FX_NAMES = ["lowpass", "highpass", "delay", "drive", "reverb", "crush", "chop", "flange"];
 
 let mediaStream = null;
 let mediaRecorder = null;
@@ -332,7 +333,7 @@ bindVerticalFader(volFaderTrackEl, {
   },
 });
 
-// PERFORM FX VERTICAL FADERS
+// PERFORM FX VERTICAL FADERS (8 FX)
 function updateFxVisual(fxName, val) {
   const pct = Math.max(0, Math.min(100, Math.round(val * 100)));
   const valId = `fxVal${fxName.charAt(0).toUpperCase() + fxName.slice(1)}`;
@@ -351,7 +352,7 @@ function updateFxVisual(fxName, val) {
 
 function resetAllFxUi() {
   window.GirloniAudio.resetAllFx();
-  ["lowpass", "highpass", "delay", "drive"].forEach((fx) => updateFxVisual(fx, 0));
+  ALL_FX_NAMES.forEach((fx) => updateFxVisual(fx, 0));
 }
 
 document.querySelectorAll('[data-vfader="fx"]').forEach((trackEl) => {
