@@ -150,10 +150,10 @@
           </div>
         </div>
 
-        <!-- SCHEDA PERFORM (FADER VERTICALI) -->
+        <!-- SCHEDA PERFORM (8 FADER VERTICALI 4x2) -->
         <div id="performSection" class="center-view" style="display:none;">
           <div class="panel-header">
-            <span class="screen-title" style="color:#a78bfa;">PERFORM LIVE FX</span>
+            <span class="screen-title" style="color:#a78bfa;">PERFORM LIVE FX (8)</span>
             <div class="action-group">
               <button id="holdFxBtn" type="button" class="ctrl-btn">HOLD: OFF</button>
               <button id="resetFxBtn" type="button" class="ctrl-btn danger-btn">RESET FX</button>
@@ -195,6 +195,42 @@
                 <div class="vfader-thumb" style="bottom: 0%;"></div>
               </div>
               <span class="vfader-label">DRIVE</span>
+            </div>
+
+            <div class="vfader-channel" data-fx-card="reverb">
+              <span id="fxValReverb" class="vfader-val">0%</span>
+              <div class="vfader-track" data-vfader="fx" data-fx="reverb" data-min="0" data-max="1" data-default="0">
+                <div class="vfader-fill cyan-fill" style="height: 0%;"></div>
+                <div class="vfader-thumb" style="bottom: 0%;"></div>
+              </div>
+              <span class="vfader-label">REVERB</span>
+            </div>
+
+            <div class="vfader-channel" data-fx-card="crush">
+              <span id="fxValCrush" class="vfader-val">0%</span>
+              <div class="vfader-track" data-vfader="fx" data-fx="crush" data-min="0" data-max="1" data-default="0">
+                <div class="vfader-fill cyan-fill" style="height: 0%;"></div>
+                <div class="vfader-thumb" style="bottom: 0%;"></div>
+              </div>
+              <span class="vfader-label">CRUSH</span>
+            </div>
+
+            <div class="vfader-channel" data-fx-card="chop">
+              <span id="fxValChop" class="vfader-val">0%</span>
+              <div class="vfader-track" data-vfader="fx" data-fx="chop" data-min="0" data-max="1" data-default="0">
+                <div class="vfader-fill cyan-fill" style="height: 0%;"></div>
+                <div class="vfader-thumb" style="bottom: 0%;"></div>
+              </div>
+              <span class="vfader-label">CHOP</span>
+            </div>
+
+            <div class="vfader-channel" data-fx-card="flange">
+              <span id="fxValFlange" class="vfader-val">0%</span>
+              <div class="vfader-track" data-vfader="fx" data-fx="flange" data-min="0" data-max="1" data-default="0">
+                <div class="vfader-fill cyan-fill" style="height: 0%;"></div>
+                <div class="vfader-thumb" style="bottom: 0%;"></div>
+              </div>
+              <span class="vfader-label">FLANGE</span>
             </div>
           </div>
         </div>
@@ -259,9 +295,8 @@
         <ul class="legend-list">
           <li><strong>● REC OUT (in alto a destra):</strong> registra in tempo reale tutto quello che suoni (pad, sequencer ed effetti <b>PERFORM</b>). Riclicca per fermare e scaricare subito il file audio <code>.wav</code>.</li>
           <li><strong>↓ SALVA KIT / ↑ CARICA KIT:</strong> esporta tutti e 4 i banchi e la sequenza in un file <code>.json</code> per fare backup o spostare i suoni tra PC, iPad e iPhone.</li>
-          <li><strong>SELECT: ON (in alto a sinistra):</strong> illumina di ambra il pannello pad. Finché è attivo, cliccare un pad lo seleziona <b>in silenzio</b> senza far partire l'audio, così puoi regolare volume, tagli o nome con calma.</li>
+          <li><strong>SELECT: ON (in alto a sinistra):</strong> illumina di ambra il pannello pad. Finché è attivo, cliccare un pad lo seleziona <b>in silenzio</b> senza far partire l'audio.</li>
           <li><strong>Rinominare un pad:</strong> seleziona un pad, clicca sul nome in alto nella schermata <b>SAMPLE</b>, digita il nuovo nome e premi Invio.</li>
-          <li><strong>Fader verticale VOLUME (a destra):</strong> trascina su/giù per regolare il volume del pad selezionato in tempo reale. Doppio clic/tap per tornare al 100%.</li>
           <li><strong>■ STOP ALL (in alto a destra):</strong> ferma subito tutti i pad in loop e il sequencer.</li>
         </ul>
 
@@ -269,7 +304,7 @@
         <ul class="legend-list">
           <li><strong>SAMPLE:</strong> registra o importa, poi taglia con <b>START</b> e <b>END</b> seguendo la testina luminosa sull'onda.</li>
           <li><strong>SEQUENCE:</strong> imposta <b>BPM</b> e <b>BARS</b>, attiva <b>METRO: ON</b> se vuoi il click a tempo, poi premi <b>REC LOOP: ON</b> e suona i pad a sinistra.</li>
-          <li><strong>PERFORM:</strong> trascina su/giù i 4 fader verticali (<b>LOWPASS</b>, <b>HIGHPASS</b>, <b>DELAY</b>, <b>DRIVE</b>). Con <b>HOLD: OFF</b> tornano a 0% appena li lasci; con <b>HOLD: ON</b> restano bloccati.</li>
+          <li><strong>PERFORM (8 FX):</strong> trascina su/giù gli 8 fader verticali (<b>LOWPASS</b>, <b>HIGHPASS</b>, <b>DELAY</b>, <b>DRIVE</b>, <b>REVERB</b>, <b>CRUSH</b>, <b>CHOP</b>, <b>FLANGE</b>). Con <b>HOLD: OFF</b> tornano a 0% appena li lasci; con <b>HOLD: ON</b> restano bloccati.</li>
         </ul>
       </div>
     </div>
