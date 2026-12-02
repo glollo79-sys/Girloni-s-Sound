@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>GIRLONI'S SOUND</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230a0c12'/><rect x='4' y='4' width='10' height='10' rx='2' fill='%2322d3ee'/><rect x='18' y='4' width='10' height='10' rx='2' fill='%23ec4899'/><rect x='4' y='18' width='10' height='10' rx='2' fill='%23a855f7'/><rect x='18' y='18' width='10' height='10' rx='2' fill='%23fb923c'/></svg>" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -84,14 +85,23 @@
               <span id="padDurationLabel" class="pad-dur-label"></span>
             </div>
             <div class="action-group">
-              <button id="importBtn" type="button" class="ctrl-btn cyan-btn">IMPORTA</button>
+              <button id="importBtn" type="button" class="ctrl-btn cyan-btn" title="Importa file audio o estrai audio da un video (.mp4/.mov)">IMPORTA AUDIO/VIDEO</button>
               <button id="clearBtn" type="button" class="ctrl-btn danger-btn">SVUOTA</button>
-              <input id="fileInput" type="file" accept="audio/*" style="display:none;" />
+              <input id="fileInput" type="file" accept="audio/*,video/*" style="display:none;" />
             </div>
           </div>
 
           <div class="wave-screen">
             <canvas id="waveCanvas" width="800" height="220" class="wave-canvas"></canvas>
+          </div>
+
+          <!-- BARRA STRUMENTI AVANZATI SAMPLE: AUTO-CHOP & RESAMPLE -->
+          <div class="sample-tools-row">
+            <div class="action-group">
+              <button id="chop4Btn" type="button" class="ctrl-btn violet-btn" title="Divide la selezione START-END in 4 pad vuoti con Choke 1">CHOP 4</button>
+              <button id="chop8Btn" type="button" class="ctrl-btn violet-btn" title="Divide la selezione START-END in 8 pad vuoti con Choke 1">CHOP 8</button>
+            </div>
+            <button id="resampleBtn" type="button" class="ctrl-btn resample-btn" title="Registra il Master Bus direttamente sul pad selezionato">● RESAMPLE SU PAD</button>
           </div>
 
           <div class="trim-controls">
@@ -336,19 +346,17 @@
       <div class="modal-header">
         <div>
           <div class="modal-title">MANUALE — GIRLONI'S SOUND</div>
-          <div class="modal-sub">Guida rapida ai controlli hardware, fader verticali e legenda LED</div>
+          <div class="modal-sub">Guida rapida ai controlli hardware, campionamento avanzato e legenda LED</div>
         </div>
         <button id="closeHelpBtn" type="button" class="close-btn">CHIUDI ✕</button>
       </div>
 
       <div class="modal-body">
-        <h3>1. Legenda Pad Gommati e LED Funzionali</h3>
+        <h3>1. Campionamento Avanzato (SAMPLE)</h3>
         <ul class="legend-list">
-          <li><span class="dot idle-dot"></span><strong>Pad opaco scuro (LED spento):</strong> pad vuoto. Tienilo premuto per 0,3s per registrare dal microfono oppure selezionalo e premi <b>IMPORTA</b>.</li>
-          <li><span class="dot violet-dot"></span><strong>Pad con bordo e LED magenta fisso:</strong> contiene un sample salvato in IndexedDB. La sottile linea ciano in basso indica il suo livello di volume.</li>
-          <li><span class="dot cyan-dot"></span><strong>Bordo bianco/ciano brillante:</strong> è il pad attualmente selezionato.</li>
-          <li><span class="dot bright-violet-dot"></span><strong>Pad illuminato viola + LED bianco lampeggiante:</strong> il sample è in riproduzione adesso.</li>
-          <li><strong>Mini-badge sui pad:</strong> <code>LOOP</code> (ciano), <code>REV</code> (viola), <code>C1/C2</code> (gruppo Choke arancione).</li>
+          <li><strong>IMPORTA AUDIO/VIDEO:</strong> seleziona un file audio oppure un video (es. una registrazione schermo da YouTube/Spotify su iPad o iPhone). L'app estrae solo l'audio e lo carica sul pad selezionato.</li>
+          <li><strong>CHOP 4 / CHOP 8:</strong> divide la porzione tra <b>START</b> e <b>END</b> in 4 o 8 fette uguali distribuendole sui pad vuoti del banco, già pronte con <b>CHOKE 1</b> e attacco morbido anti-click.</li>
+          <li><strong>● RESAMPLE SU PAD:</strong> seleziona un pad di destinazione, premi <b>RESAMPLE</b>, suona altri pad o effetti <b>PERFORM</b> e ripremi per salvare il risultato direttamente sul pad.</li>
         </ul>
 
         <h3>2. Pannello PAD CTRL (a destra)</h3>
