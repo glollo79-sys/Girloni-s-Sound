@@ -4,8 +4,57 @@
   const STORE_NAME = "state";
   const LEGACY_PADS_KEY = "girlonis_sound_v1";
   const LEGACY_SEQ_KEY = "girlonis_sound_seq_v1";
+  const NUM_PATTERNS = 8;
 
   let dbPromise = null;
+
+  function createDefaultSeq() {
+    return {
+      bpm: 120,
+      activePattern: 0,
+      patterns: Array.from({ length: NUM_PATTERNS }, () => ({
+        bars: 2,
+        events: [],
+      })),
+    };
+  }
+
+  function normalizeSeq(saved) {
+    const def = createDefaultSeq();
+    if (!saved || typeof saved !== "object") return def;
+
+    const bpm = typeof saved.bpm === "number" ? saved.bpm : 120;
+
+    // Nuovo formato multi-pattern
+    if (Array.isArray(saved.patterns)) {
+      const patterns = Array.from({ length: NUM_PATTERNS }, (_, idx) => {
+        const p = saved.patterns[idx];
+        return {
+          bars: p && typeof p.bars === "number" ? p.bars : 2,
+          events: p && Array.isArray(p.events) ? p.events : [],
+        };
+      });
+      const activePattern =
+        typeof saved.activePattern === "number" &&
+        saved.activePattern >= 0 &&
+        saved.activePattern < NUM_PATTERNS
+          ? saved.activePattern
+          : 0;
+      return { bpm, activePattern, patterns };
+    }
+
+    // Migrazione automatica dal vecchio formato a singolo pattern -> Pattern 1
+    if (Array.isArray(saved.events)) {
+      def.bpm = bpm;
+      def.patterns[0] = {
+        bars: typeof saved.bars === "number" ? saved.bars : 2,
+        events: saved.events,
+      };
+      return def;
+    }
+
+    return def;
+  }
 
   function openDB() {
     if (dbPromise) return dbPromise;
@@ -49,7 +98,6 @@
       if (saved && typeof saved === "object") {
         return saved;
       }
-      // Migrazione automatica da localStorage se esistevano vecchi campioni
       const legacyRaw = localStorage.getItem(LEGACY_PADS_KEY);
       if (legacyRaw) {
         const legacyPads = JSON.parse(legacyRaw);
@@ -73,30 +121,20 @@
   async function loadSeq() {
     try {
       const saved = await idbGet("seq");
-      if (saved && Array.isArray(saved.events)) {
-        return {
-          bpm: saved.bpm || 120,
-          bars: saved.bars || 2,
-          events: saved.events,
-        };
+      if (saved) {
+        return normalizeSeq(saved);
       }
       const legacyRaw = localStorage.getItem(LEGACY_SEQ_KEY);
       if (legacyRaw) {
         const parsed = JSON.parse(legacyRaw);
-        if (parsed && Array.isArray(parsed.events)) {
-          const migrated = {
-            bpm: parsed.bpm || 120,
-            bars: parsed.bars || 2,
-            events: parsed.events,
-          };
-          await idbSet("seq", migrated);
-          return migrated;
-        }
+        const migrated = normalizeSeq(parsed);
+        await idbSet("seq", migrated);
+        return migrated;
       }
     } catch (err) {
       console.warn("Errore lettura sequence da IndexedDB:", err);
     }
-    return { bpm: 120, bars: 2, events: [] };
+    return createDefaultSeq();
   }
 
   async function saveSeq(seqState) {
@@ -108,6 +146,8 @@
   }
 
   window.GirloniStorage = {
+    createDefaultSeq,
+    normalizeSeq,
     loadPads,
     savePads,
     loadSeq,
