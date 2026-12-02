@@ -236,31 +236,92 @@
         </div>
       </section>
 
-      <!-- COLONNA DESTRA: CONTROLLI HARDWARE PAD SELEZIONATO -->
+      <!-- COLONNA DESTRA: PAD CTRL PRO -->
       <aside class="panel col-controls">
         <div class="panel-header">
           <span class="screen-title">PAD CTRL</span>
         </div>
 
-        <div class="pad-fader-wrap">
-          <span class="vfader-label">VOLUME</span>
-          <div id="volFaderTrack" class="vfader-track tall-fader" data-vfader="vol" data-min="0" data-max="1.5" data-default="1" title="Trascina su/giù (doppio clic per 100%)">
-            <div id="volFaderFill" class="vfader-fill cyan-fill" style="height: 66.6%;"></div>
-            <div id="volFaderThumb" class="vfader-thumb" style="bottom: 66.6%;"></div>
+        <!-- 4 FADER VERTICALI 2x2: VOL, PITCH, PAN, TONE -->
+        <div class="pad-faders-2x2">
+          <div class="mini-fader-box">
+            <span class="mini-label">VOL</span>
+            <div id="volFaderTrack" class="vfader-track mini-track" data-vfader="vol" data-min="0" data-max="1.5" data-default="1" title="Doppio clic per 100%">
+              <div id="volFaderFill" class="vfader-fill cyan-fill" style="height: 66.6%;"></div>
+              <div id="volFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 66.6%;"></div>
+            </div>
+            <span id="volVal" class="mini-val">100%</span>
           </div>
-          <span id="volVal" class="vfader-val">100%</span>
+
+          <div class="mini-fader-box">
+            <span class="mini-label">PITCH</span>
+            <div id="pitchFaderTrack" class="vfader-track mini-track" data-vfader="pitch" data-min="-12" data-max="12" data-default="0" title="Doppio clic per 0 st">
+              <div id="pitchFaderFill" class="vfader-fill" style="height: 50%;"></div>
+              <div id="pitchFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 50%;"></div>
+            </div>
+            <span id="pitchVal" class="mini-val">0 st</span>
+          </div>
+
+          <div class="mini-fader-box">
+            <span class="mini-label">PAN</span>
+            <div id="panFaderTrack" class="vfader-track mini-track" data-vfader="pan" data-min="-1" data-max="1" data-default="0" title="Doppio clic per Centro">
+              <div id="panFaderFill" class="vfader-fill cyan-fill" style="height: 50%;"></div>
+              <div id="panFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 50%;"></div>
+            </div>
+            <span id="panVal" class="mini-val">C</span>
+          </div>
+
+          <div class="mini-fader-box">
+            <span class="mini-label">TONE</span>
+            <div id="toneFaderTrack" class="vfader-track mini-track" data-vfader="tone" data-min="-1" data-max="1" data-default="0" title="Doppio clic per Neutro">
+              <div id="toneFaderFill" class="vfader-fill" style="height: 50%;"></div>
+              <div id="toneFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 50%;"></div>
+            </div>
+            <span id="toneVal" class="mini-val">0</span>
+          </div>
         </div>
 
+        <!-- ATTACK & RELEASE -->
+        <div class="env-wrap">
+          <label class="env-row">
+            <span>ATK</span>
+            <input id="atkRange" type="range" min="0.005" max="0.5" step="0.005" value="0.005" />
+            <span id="atkVal">5ms</span>
+          </label>
+          <label class="env-row">
+            <span>REL</span>
+            <input id="relRange" type="range" min="0.01" max="0.8" step="0.01" value="0.03" />
+            <span id="relVal">30ms</span>
+          </label>
+        </div>
+
+        <!-- CHOKE GROUP -->
+        <div class="choke-wrap">
+          <span class="switch-label">CHOKE GROUP</span>
+          <div class="choke-btns" id="chokeButtons">
+            <button type="button" data-choke="off" class="choke-btn active">OFF</button>
+            <button type="button" data-choke="1" class="choke-btn">1</button>
+            <button type="button" data-choke="2" class="choke-btn">2</button>
+          </div>
+        </div>
+
+        <!-- 3 PILL SWITCHES: LOOP, REV, 1-SHOT -->
         <div class="switches-wrap">
-          <div class="switch-row">
+          <div class="switch-inline-row">
+            <span class="switch-label">LOOP</span>
+            <button id="loopBtn" type="button" class="pill-switch" aria-pressed="false">
+              <span class="pill-knob"></span>
+            </button>
+          </div>
+          <div class="switch-inline-row">
             <span class="switch-label">REVERSE</span>
             <button id="revBtn" type="button" class="pill-switch" aria-pressed="false">
               <span class="pill-knob"></span>
             </button>
           </div>
-          <div class="switch-row">
-            <span class="switch-label">LOOP</span>
-            <button id="loopBtn" type="button" class="pill-switch" aria-pressed="false">
+          <div class="switch-inline-row">
+            <span class="switch-label">1-SHOT</span>
+            <button id="oneShotBtn" type="button" class="pill-switch is-on-cyan" aria-pressed="true">
               <span class="pill-knob"></span>
             </button>
           </div>
@@ -285,26 +346,25 @@
         <ul class="legend-list">
           <li><span class="dot idle-dot"></span><strong>Pad opaco scuro (LED spento):</strong> pad vuoto. Tienilo premuto per 0,3s per registrare dal microfono oppure selezionalo e premi <b>IMPORTA</b>.</li>
           <li><span class="dot violet-dot"></span><strong>Pad con bordo e LED magenta fisso:</strong> contiene un sample salvato in IndexedDB. La sottile linea ciano in basso indica il suo livello di volume.</li>
-          <li><span class="dot cyan-dot"></span><strong>Bordo bianco/ciano brillante:</strong> è il pad attualmente selezionato (puoi rinominarlo nella barra centrale e regolarlo dai controlli a destra).</li>
-          <li><span class="dot bright-violet-dot"></span><strong>Pad illuminato viola + LED bianco lampeggiante:</strong> il sample è in riproduzione adesso (se <b>LOOP</b> è attivo, toccarlo di nuovo lo ferma).</li>
-          <li><span class="dot red-dot"></span><strong>Pad rosso brillante:</strong> registrazione microfono in corso. Rilascia per salvare.</li>
-          <li><strong>Mini-badge <code>LOOP</code> / <code>REV</code>:</strong> visibili direttamente sul pad per sapere al volo quali suoni sono in ciclo o al contrario.</li>
+          <li><span class="dot cyan-dot"></span><strong>Bordo bianco/ciano brillante:</strong> è il pad attualmente selezionato.</li>
+          <li><span class="dot bright-violet-dot"></span><strong>Pad illuminato viola + LED bianco lampeggiante:</strong> il sample è in riproduzione adesso.</li>
+          <li><strong>Mini-badge sui pad:</strong> <code>LOOP</code> (ciano), <code>REV</code> (viola), <code>C1/C2</code> (gruppo Choke arancione).</li>
         </ul>
 
-        <h3>2. Registrazione Audio, Kit, SELECT e Rinomina</h3>
+        <h3>2. Pannello PAD CTRL (a destra)</h3>
         <ul class="legend-list">
-          <li><strong>● REC OUT (in alto a destra):</strong> registra in tempo reale tutto quello che suoni (pad, sequencer ed effetti <b>PERFORM</b>). Riclicca per fermare e scaricare subito il file audio <code>.wav</code>.</li>
-          <li><strong>↓ SALVA KIT / ↑ CARICA KIT:</strong> esporta tutti e 4 i banchi e la sequenza in un file <code>.json</code> per fare backup o spostare i suoni tra PC, iPad e iPhone.</li>
-          <li><strong>SELECT: ON (in alto a sinistra):</strong> illumina di ambra il pannello pad. Finché è attivo, cliccare un pad lo seleziona <b>in silenzio</b> senza far partire l'audio.</li>
-          <li><strong>Rinominare un pad:</strong> seleziona un pad, clicca sul nome in alto nella schermata <b>SAMPLE</b>, digita il nuovo nome e premi Invio.</li>
-          <li><strong>■ STOP ALL (in alto a destra):</strong> ferma subito tutti i pad in loop e il sequencer.</li>
+          <li><strong>VOL / PITCH / PAN / TONE:</strong> fader verticali in tempo reale (doppio clic/tap su qualsiasi fader per tornare al valore neutro).</li>
+          <li><strong>ATK / REL:</strong> ammorbidiscono l'attacco e la coda del suono per eliminare i “click” sui tagli.</li>
+          <li><strong>CHOKE (OFF / 1 / 2):</strong> i pad nello stesso gruppo si zittiscono a vicenda appena premi il successivo.</li>
+          <li><strong>1-SHOT:</strong> acceso = un tocco suona tutto il taglio; spento = il suono si ferma appena lasci il dito/mouse.</li>
         </ul>
 
-        <h3>3. Flusso di Lavoro (SAMPLE / SEQUENCE / PERFORM)</h3>
+        <h3>3. Registrazione, Kit, SELECT e PERFORM</h3>
         <ul class="legend-list">
-          <li><strong>SAMPLE:</strong> registra o importa, poi taglia con <b>START</b> e <b>END</b> seguendo la testina luminosa sull'onda.</li>
-          <li><strong>SEQUENCE:</strong> imposta <b>BPM</b> e <b>BARS</b>, attiva <b>METRO: ON</b> se vuoi il click a tempo, poi premi <b>REC LOOP: ON</b> e suona i pad a sinistra.</li>
-          <li><strong>PERFORM (8 FX):</strong> trascina su/giù gli 8 fader verticali (<b>LOWPASS</b>, <b>HIGHPASS</b>, <b>DELAY</b>, <b>DRIVE</b>, <b>REVERB</b>, <b>CRUSH</b>, <b>CHOP</b>, <b>FLANGE</b>). Con <b>HOLD: OFF</b> tornano a 0% appena li lasci; con <b>HOLD: ON</b> restano bloccati.</li>
+          <li><strong>● REC OUT:</strong> registra in tempo reale l'uscita live e scarica un file <code>.wav</code>.</li>
+          <li><strong>↓ SALVA KIT / ↑ CARICA KIT:</strong> esporta/importa tutti i 4 banchi e la sequenza in un file <code>.json</code>.</li>
+          <li><strong>SELECT: ON:</strong> ti permette di selezionare i pad in silenzio senza far partire l'audio.</li>
+          <li><strong>PERFORM (8 FX):</strong> LOWPASS, HIGHPASS, DELAY, DRIVE, REVERB, CRUSH, CHOP, FLANGE con tasto <b>HOLD</b>.</li>
         </ul>
       </div>
     </div>
