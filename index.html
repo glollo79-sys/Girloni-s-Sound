@@ -14,6 +14,7 @@
       <div class="top-left">
         <div class="brand">
           <span class="title">GIRLONI'S SOUND</span>
+          <span id="projectBadge" class="project-badge" title="Progetto attivo">Nuovo Progetto</span>
         </div>
         <nav class="nav-tabs">
           <button class="tab-btn active" data-tab="sample">SAMPLE</button>
@@ -24,15 +25,16 @@
 
       <div class="top-right">
         <div class="kit-actions">
-          <button id="exportKitBtn" type="button" class="ctrl-btn cyan-btn" title="Salva tutti i banchi e la sequenza in un file">↓ SALVA KIT</button>
-          <button id="importKitBtn" type="button" class="ctrl-btn" title="Carica un kit salvato in precedenza">↑ CARICA KIT</button>
+          <button id="newProjectBtn" type="button" class="ctrl-btn" title="Riporta la console allo stadio zero (Factory Kit su Bank A)">↺ NUOVO</button>
+          <button id="exportKitBtn" type="button" class="ctrl-btn cyan-btn" title="Salva l'intero progetto (pad, tagli e sequenze) in un file .json">↓ SALVA PROG.</button>
+          <button id="importKitBtn" type="button" class="ctrl-btn" title="Carica un progetto .json salvato in precedenza">↑ CARICA</button>
           <input id="kitFileInput" type="file" accept=".json,application/json" style="display:none;" />
         </div>
         <div class="bpm-readout">
           <span class="readout-label">BPM</span>
           <span id="topBpmVal" class="readout-val">120</span>
         </div>
-        <button id="recOutBtn" type="button" class="rec-out-btn" title="Registra l'uscita audio live in WAV">● REC OUT</button>
+        <button id="recOutBtn" type="button" class="rec-out-btn" title="Registra l'audio live ed esporta il brano in .wav">● REC BRANO</button>
         <button id="stopAllBtn" type="button" class="stop-all-btn" title="Ferma tutti i pad e il sequencer">■ STOP ALL</button>
         <button id="helpBtn" type="button" class="help-btn" title="Manuale e legenda LED">?</button>
       </div>
@@ -40,12 +42,13 @@
 
     <!-- 3-COLUMN WORKSPACE -->
     <div class="workspace">
-      <!-- COLONNA SINISTRA: BANCHI + SELECT + 16 PAD GOMMATI + VU METER -->
+      <!-- COLONNA SINISTRA: BANCHI + SELECT + MIC OVERWRITE + 16 PAD + VU METER -->
       <section id="padsPanel" class="panel col-pads">
         <div class="panel-header">
           <div class="bank-left-group">
             <span id="bankBadge" class="badge">BANK A</span>
-            <button id="selectModeBtn" type="button" class="ctrl-btn select-mode-btn" title="Seleziona i pad senza suonarli">SELECT: OFF</button>
+            <button id="selectModeBtn" type="button" class="ctrl-btn" title="Seleziona i pad senza suonarli">SELECT: OFF</button>
+            <button id="overwriteModeBtn" type="button" class="ctrl-btn" title="Tieni premuto qualsiasi pad (anche pieno) per riregistrarlo col microfono">MIC OVERWRITE: OFF</button>
           </div>
           <div class="banks" id="bankButtons">
             <button data-bank="A" class="bank-btn active">A</button>
@@ -55,9 +58,7 @@
           </div>
         </div>
 
-        <div id="selectBanner" class="select-banner" style="display:none;">
-          MODALITÀ SELECT ATTIVA — Clicca un pad per modificarlo in silenzio
-        </div>
+        <div id="modeBanner" class="mode-banner" style="display:none;"></div>
 
         <main id="padGrid" class="grid"></main>
 
@@ -95,7 +96,6 @@
             <canvas id="waveCanvas" width="800" height="220" class="wave-canvas"></canvas>
           </div>
 
-          <!-- BARRA STRUMENTI AVANZATI SAMPLE: AUTO-CHOP & RESAMPLE -->
           <div class="sample-tools-row">
             <div class="action-group">
               <button id="chop4Btn" type="button" class="ctrl-btn violet-btn" title="Divide la selezione START-END in 4 pad vuoti con Choke 1">CHOP 4</button>
@@ -246,46 +246,57 @@
         </div>
       </section>
 
-      <!-- COLONNA DESTRA: PAD CTRL PRO -->
+      <!-- COLONNA DESTRA: PAD CTRL PRO CON MICRO-RESET -->
       <aside class="panel col-controls">
         <div class="panel-header">
           <span class="screen-title">PAD CTRL</span>
         </div>
 
-        <!-- 4 FADER VERTICALI 2x2: VOL, PITCH, PAN, TONE -->
         <div class="pad-faders-2x2">
           <div class="mini-fader-box">
             <span class="mini-label">VOL</span>
-            <div id="volFaderTrack" class="vfader-track mini-track" data-vfader="vol" data-min="0" data-max="1.5" data-default="1" title="Doppio clic per 100%">
-              <div id="volFaderFill" class="vfader-fill cyan-fill" style="height: 66.6%;"></div>
-              <div id="volFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 66.6%;"></div>
+            <div class="fader-stage">
+              <div id="volFaderTrack" class="vfader-track mini-track" data-vfader="vol" data-min="0" data-max="1.5" data-default="1">
+                <div id="volFaderFill" class="vfader-fill cyan-fill" style="height: 66.6%;"></div>
+                <div id="volFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 66.6%;"></div>
+              </div>
+              <button id="resetVolBtn" type="button" class="fader-reset-btn" style="bottom: 66.6%;" title="Riporta Volume a 100%">↺</button>
             </div>
             <span id="volVal" class="mini-val">100%</span>
           </div>
 
           <div class="mini-fader-box">
             <span class="mini-label">PITCH</span>
-            <div id="pitchFaderTrack" class="vfader-track mini-track" data-vfader="pitch" data-min="-12" data-max="12" data-default="0" title="Doppio clic per 0 st">
-              <div id="pitchFaderFill" class="vfader-fill" style="height: 50%;"></div>
-              <div id="pitchFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 50%;"></div>
+            <div class="fader-stage">
+              <div id="pitchFaderTrack" class="vfader-track mini-track" data-vfader="pitch" data-min="-12" data-max="12" data-default="0">
+                <div id="pitchFaderFill" class="vfader-fill" style="height: 50%;"></div>
+                <div id="pitchFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 50%;"></div>
+              </div>
+              <button id="resetPitchBtn" type="button" class="fader-reset-btn" style="bottom: 50%;" title="Riporta Pitch a 0 st">↺</button>
             </div>
             <span id="pitchVal" class="mini-val">0 st</span>
           </div>
 
           <div class="mini-fader-box">
             <span class="mini-label">PAN</span>
-            <div id="panFaderTrack" class="vfader-track mini-track" data-vfader="pan" data-min="-1" data-max="1" data-default="0" title="Doppio clic per Centro">
-              <div id="panFaderFill" class="vfader-fill cyan-fill" style="height: 50%;"></div>
-              <div id="panFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 50%;"></div>
+            <div class="fader-stage">
+              <div id="panFaderTrack" class="vfader-track mini-track" data-vfader="pan" data-min="-1" data-max="1" data-default="0">
+                <div id="panFaderFill" class="vfader-fill cyan-fill" style="height: 50%;"></div>
+                <div id="panFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 50%;"></div>
+              </div>
+              <button id="resetPanBtn" type="button" class="fader-reset-btn" style="bottom: 50%;" title="Riporta Pan al Centro">↺</button>
             </div>
             <span id="panVal" class="mini-val">C</span>
           </div>
 
           <div class="mini-fader-box">
             <span class="mini-label">TONE</span>
-            <div id="toneFaderTrack" class="vfader-track mini-track" data-vfader="tone" data-min="-1" data-max="1" data-default="0" title="Doppio clic per Neutro">
-              <div id="toneFaderFill" class="vfader-fill" style="height: 50%;"></div>
-              <div id="toneFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 50%;"></div>
+            <div class="fader-stage">
+              <div id="toneFaderTrack" class="vfader-track mini-track" data-vfader="tone" data-min="-1" data-max="1" data-default="0">
+                <div id="toneFaderFill" class="vfader-fill" style="height: 50%;"></div>
+                <div id="toneFaderThumb" class="vfader-thumb mini-thumb" style="bottom: 50%;"></div>
+              </div>
+              <button id="resetToneBtn" type="button" class="fader-reset-btn" style="bottom: 50%;" title="Riporta Tone a 0 (Neutro)">↺</button>
             </div>
             <span id="toneVal" class="mini-val">0</span>
           </div>
@@ -293,16 +304,18 @@
 
         <!-- ATTACK & RELEASE -->
         <div class="env-wrap">
-          <label class="env-row">
+          <div class="env-row">
             <span>ATK</span>
             <input id="atkRange" type="range" min="0.005" max="0.5" step="0.005" value="0.005" />
             <span id="atkVal">5ms</span>
-          </label>
-          <label class="env-row">
+            <button id="resetAtkBtn" type="button" class="env-reset-btn" title="Reset Attack">↺</button>
+          </div>
+          <div class="env-row">
             <span>REL</span>
             <input id="relRange" type="range" min="0.01" max="0.8" step="0.01" value="0.03" />
             <span id="relVal">30ms</span>
-          </label>
+            <button id="resetRelBtn" type="button" class="env-reset-btn" title="Reset Release">↺</button>
+          </div>
         </div>
 
         <!-- CHOKE GROUP -->
@@ -315,7 +328,7 @@
           </div>
         </div>
 
-        <!-- 3 PILL SWITCHES: LOOP, REV, 1-SHOT -->
+        <!-- 3 PILL SWITCHES -->
         <div class="switches-wrap">
           <div class="switch-inline-row">
             <span class="switch-label">LOOP</span>
@@ -346,33 +359,31 @@
       <div class="modal-header">
         <div>
           <div class="modal-title">MANUALE — GIRLONI'S SOUND</div>
-          <div class="modal-sub">Guida rapida ai controlli hardware, campionamento avanzato e legenda LED</div>
+          <div class="modal-sub">Guida rapida ai controlli hardware, progetti e campionamento</div>
         </div>
         <button id="closeHelpBtn" type="button" class="close-btn">CHIUDI ✕</button>
       </div>
 
       <div class="modal-body">
-        <h3>1. Campionamento Avanzato (SAMPLE)</h3>
+        <h3>1. Progetti, Brani e Stadio Zero</h3>
         <ul class="legend-list">
-          <li><strong>IMPORTA AUDIO/VIDEO:</strong> seleziona un file audio oppure un video (es. una registrazione schermo da YouTube/Spotify su iPad o iPhone). L'app estrae solo l'audio e lo carica sul pad selezionato.</li>
-          <li><strong>CHOP 4 / CHOP 8:</strong> divide la porzione tra <b>START</b> e <b>END</b> in 4 o 8 fette uguali distribuendole sui pad vuoti del banco, già pronte con <b>CHOKE 1</b> e attacco morbido anti-click.</li>
-          <li><strong>● RESAMPLE SU PAD:</strong> seleziona un pad di destinazione, premi <b>RESAMPLE</b>, suona altri pad o effetti <b>PERFORM</b> e ripremi per salvare il risultato direttamente sul pad.</li>
+          <li><strong>↺ NUOVO:</strong> riporta la console allo stadio zero (azzera FX e sequencer, ricarica i 16 suoni di fabbrica sul <b>BANK A</b> e svuota B, C, D).</li>
+          <li><strong>↓ SALVA PROG. / ↑ CARICA:</strong> salva l'intero ecosistema (tutti i pad, i tagli e le sequenze) in un file <code>.json</code> con il nome del tuo progetto, per riaprirlo quando vuoi.</li>
+          <li><strong>● REC BRANO:</strong> registra in tempo reale tutto ciò che suoni (inclusi gli effetti <b>PERFORM</b>) e scarica subito il file audio <code>.wav</code>.</li>
         </ul>
 
-        <h3>2. Pannello PAD CTRL (a destra)</h3>
+        <h3>2. Pad, SELECT e MIC OVERWRITE</h3>
         <ul class="legend-list">
-          <li><strong>VOL / PITCH / PAN / TONE:</strong> fader verticali in tempo reale (doppio clic/tap su qualsiasi fader per tornare al valore neutro).</li>
-          <li><strong>ATK / REL:</strong> ammorbidiscono l'attacco e la coda del suono per eliminare i “click” sui tagli.</li>
-          <li><strong>CHOKE (OFF / 1 / 2):</strong> i pad nello stesso gruppo si zittiscono a vicenda appena premi il successivo.</li>
-          <li><strong>1-SHOT:</strong> acceso = un tocco suona tutto il taglio; spento = il suono si ferma appena lasci il dito/mouse.</li>
+          <li><strong>SELECT: ON:</strong> clicca i pad in silenzio per regolarli senza far partire l'audio.</li>
+          <li><strong>MIC OVERWRITE: ON:</strong> tieni premuto 0,3s su <b>qualsiasi</b> pad (anche pieno) per cancellarlo e riregistrarci subito sopra dal microfono.</li>
+          <li><strong>IMPORTA AUDIO/VIDEO & CHOP:</strong> importa brani audio o video (es. registrazioni schermo) e usa <b>CHOP 4 / 8</b> per ritagliarli su pad vuoti già pronti con <b>CHOKE 1</b>.</li>
         </ul>
 
-        <h3>3. Registrazione, Kit, SELECT e PERFORM</h3>
+        <h3>3. Pannello PAD CTRL (a destra)</h3>
         <ul class="legend-list">
-          <li><strong>● REC OUT:</strong> registra in tempo reale l'uscita live e scarica un file <code>.wav</code>.</li>
-          <li><strong>↓ SALVA KIT / ↑ CARICA KIT:</strong> esporta/importa tutti i 4 banchi e la sequenza in un file <code>.json</code>.</li>
-          <li><strong>SELECT: ON:</strong> ti permette di selezionare i pad in silenzio senza far partire l'audio.</li>
-          <li><strong>PERFORM (8 FX):</strong> LOWPASS, HIGHPASS, DELAY, DRIVE, REVERB, CRUSH, CHOP, FLANGE con tasto <b>HOLD</b>.</li>
+          <li><strong>Micro-pulsanti ↺:</strong> clicca il piccolo tasto <b>↺</b> a fianco di VOL, PITCH, PAN, TONE, ATK o REL per riportare subito quel parametro al valore neutro.</li>
+          <li><strong>CHOKE (OFF / 1 / 2):</strong> i pad nello stesso gruppo si zittiscono a vicenda.</li>
+          <li><strong>1-SHOT:</strong> acceso = un tocco suona tutto; spento = il suono si ferma appena lasci il dito/mouse.</li>
         </ul>
       </div>
     </div>
@@ -380,6 +391,7 @@
 
   <script src="storage.js"></script>
   <script src="audio.js"></script>
+  <script src="factory-kit.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
