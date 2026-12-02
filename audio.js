@@ -260,20 +260,19 @@
   }
 
   function applyToneToFilter(filterNode, tone, now) {
-    // tone in [-1, 1]: 0 = neutro, <0 = lowpass, >0 = highpass
     const t = Math.max(-1, Math.min(1, tone || 0));
     if (Math.abs(t) < 0.03) {
       filterNode.type = "allpass";
       filterNode.frequency.setTargetAtTime(1000, now, 0.015);
       filterNode.Q.setTargetAtTime(0.7, now, 0.015);
     } else if (t < 0) {
-      const amount = -t; // 0..1
+      const amount = -t;
       const freq = 18000 * Math.pow(350 / 18000, amount);
       filterNode.type = "lowpass";
       filterNode.frequency.setTargetAtTime(freq, now, 0.015);
       filterNode.Q.setTargetAtTime(1 + amount * 2, now, 0.015);
     } else {
-      const amount = t; // 0..1
+      const amount = t;
       const freq = 40 * Math.pow(3600 / 40, amount);
       filterNode.type = "highpass";
       filterNode.frequency.setTargetAtTime(freq, now, 0.015);
@@ -331,6 +330,16 @@
     }
 
     return new Blob([view], { type: "audio/wav" });
+  }
+
+  // Estrae la traccia audio da un file video (.mp4, .mov, .webm) e restituisce un Blob WAV leggero
+  async function extractAudioWavFromVideoFile(file) {
+    ensureContext();
+    const arrBuf = await file.arrayBuffer();
+    const decoded = await audioCtx.decodeAudioData(arrBuf);
+    const left = decoded.getChannelData(0);
+    const right = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : left;
+    return encodeWavBlob([left], [right], decoded.length, decoded.sampleRate);
   }
 
   function startMasterRecording() {
@@ -576,13 +585,11 @@
     if (!item || !item.wavDataUrl) return false;
     ensureContext();
 
-    // Se il pad è già in loop, toccarlo di nuovo lo ferma
     if (item.loop && activeVoices[key]) {
       stopPad(key, 0.02);
       return false;
     }
 
-    // Choke Group: ferma eventuali altri pad attivi nello stesso gruppo (1 o 2)
     const chokeGroup = item.choke && item.choke !== "off" ? String(item.choke) : null;
     if (chokeGroup) {
       Object.keys(activeVoices).forEach((otherKey) => {
@@ -609,19 +616,16 @@
       source.loopEnd = end;
     }
 
-    // Tone Filter
     const toneFilter = audioCtx.createBiquadFilter();
     const now = audioCtx.currentTime;
     applyToneToFilter(toneFilter, typeof item.tone === "number" ? item.tone : 0, now);
 
-    // Stereo Panner
     let panner = null;
     if (typeof audioCtx.createStereoPanner === "function") {
       panner = audioCtx.createStereoPanner();
       panner.pan.setValueAtTime(typeof item.pan === "number" ? item.pan : 0, now);
     }
 
-    // Volume + Attack/Release Envelope
     const gainNode = audioCtx.createGain();
     const targetVol = typeof item.volume === "number" ? item.volume : 1;
     const attackSec = Math.max(0.005, typeof item.attack === "number" ? item.attack : 0.005);
@@ -630,7 +634,6 @@
     gainNode.gain.setValueAtTime(0, now);
     gainNode.gain.linearRampToValueAtTime(targetVol, now + attackSec);
 
-    // Se non è in loop, applichiamo una leggera rampa di release alla fine del taglio per evitare click
     if (!item.loop) {
       const realDuration = duration / playbackRate;
       const fadeOutStart = Math.max(now + attackSec, now + realDuration - Math.min(releaseSec, realDuration * 0.45));
@@ -699,5 +702,6 @@
     startMasterRecording,
     stopMasterRecording,
     isMasterRecording,
+    extractAudioWavFromVideoFile,
   };
 })();
