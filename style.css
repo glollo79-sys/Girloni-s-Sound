@@ -295,7 +295,7 @@ body {
   font-family: monospace;
   font-size: 12px;
   font-weight: 800;
-  width: 170px;
+  width: 150px;
   max-width: 100%;
   outline: none;
   user-select: text;
@@ -649,6 +649,15 @@ body {
   display: block;
 }
 
+.sample-tools-row {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .trim-controls {
   flex-shrink: 0;
   display: flex;
@@ -783,6 +792,23 @@ body {
 .ctrl-btn.cyan-btn {
   color: var(--cyan);
   border-color: rgba(34, 211, 238, 0.5);
+}
+
+.ctrl-btn.violet-btn {
+  color: #d8b4fe;
+  border-color: rgba(168, 85, 247, 0.55);
+}
+
+.ctrl-btn.resample-btn {
+  color: #ff7a9b;
+  border-color: rgba(255, 42, 95, 0.55);
+}
+
+.ctrl-btn.resample-btn.is-recording {
+  background: var(--red);
+  color: #ffffff;
+  border-color: #ffffff;
+  animation: recPulse 0.9s ease-in-out infinite;
 }
 
 .ctrl-btn.danger-btn {
@@ -1261,31 +1287,4 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-
-.dot {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  margin-right: 6px;
-  vertical-align: middle;
-}
-
-.idle-dot {
-  background: var(--border);
-  border: 1px solid var(--muted);
-}
-
-.violet-dot {
-  background: var(--magenta);
-}
-
-.cyan-dot {
-  background: var(--cyan);
-}
-
-.bright-violet-dot {
-  background: var(--violet);
-  box-shadow: 0 0 8px var(--violet);
 }
