@@ -33,6 +33,9 @@ let playheadRaf = null;
 let masterRecTimer = null;
 let masterRecStartMs = 0;
 
+let isResamplingToPad = false;
+let resampleTargetKey = null;
+
 const padsPanelEl = document.getElementById("padsPanel");
 const selectModeBtnEl = document.getElementById("selectModeBtn");
 const selectBannerEl = document.getElementById("selectBanner");
@@ -44,6 +47,11 @@ const startRangeEl = document.getElementById("startRange");
 const endRangeEl = document.getElementById("endRange");
 const startValEl = document.getElementById("startVal");
 const endValEl = document.getElementById("endVal");
+
+// SAMPLE TOOLS (Phase 2)
+const chop4BtnEl = document.getElementById("chop4Btn");
+const chop8BtnEl = document.getElementById("chop8Btn");
+const resampleBtnEl = document.getElementById("resampleBtn");
 
 // PAD CTRL PRO elements
 const volValEl = document.getElementById("volVal");
@@ -141,6 +149,109 @@ function initVuMeter() {
   requestAnimationFrame(updateVu);
 }
 
+// AUTO-CHOP (4 o 8 fette uguali su pad vuoti con Choke 1)
+async function performAutoChop(numSlices) {
+  if (!selectedKey || !padsData[selectedKey] || !currentSelectedBuffer) {
+    alert("Seleziona prima un pad con un sample carico da tagliare.");
+    return;
+  }
+
+  const srcItem = padsData[selectedKey];
+  const start = srcItem.start ?? 0;
+  const end = srcItem.end ?? currentSelectedBuffer.duration;
+  const span = end - start;
+
+  if (span < MIN_SLICE_GAP * numSlices) {
+    alert("La selezione START-END è troppo corta per questo numero di tagli.");
+    return;
+  }
+
+  // Trova pad vuoti nel banco attivo
+  const emptyKeys = [];
+  for (let i = 1; i <= PADS_PER_BANK; i++) {
+    const k = `${activeBank}${i}`;
+    if (!padsData[k]) emptyKeys.push(k);
+  }
+
+  if (emptyKeys.length === 0) {
+    alert(`Nessun pad vuoto disponibile nel BANK ${activeBank}. Cambia banco o svuota qualche pad.`);
+    return;
+  }
+
+  const actualSlices = Math.min(numSlices, emptyKeys.length);
+  const sliceLen = span / numSlices;
+  const baseName = (srcItem.name || selectedKey).slice(0, 12);
+
+  for (let idx = 0; idx < actualSlices; idx++) {
+    const targetKey = emptyKeys[idx];
+    const sStart = start + idx * sliceLen;
+    const sEnd = sStart + sliceLen;
+
+    padsData[targetKey] = {
+      wavDataUrl: srcItem.wavDataUrl,
+      name: `${baseName}-${idx + 1}`,
+      start: sStart,
+      end: sEnd,
+      volume: typeof srcItem.volume === "number" ? srcItem.volume : 1,
+      pitch: typeof srcItem.pitch === "number" ? srcItem.pitch : 0,
+      pan: 0,
+      tone: typeof srcItem.tone === "number" ? srcItem.tone : 0,
+      attack: 0.008,
+      release: 0.03,
+      choke: "1",
+      oneShot: true,
+      loop: false,
+      reverse: Boolean(srcItem.reverse),
+    };
+  }
+
+  await window.GirloniStorage.savePads(padsData);
+  renderGrid();
+
+  if (actualSlices < numSlices) {
+    alert(`Creati ${actualSlices} tagli (spazio esaurito nel BANK ${activeBank}). Tutti impostati su CHOKE 1.`);
+  }
+}
+
+chop4BtnEl.addEventListener("click", () => performAutoChop(4));
+chop8BtnEl.addEventListener("click", () => performAutoChop(8));
+
+// RESAMPLE INTERNO (Master Bus -> Pad selezionato)
+resampleBtnEl.addEventListener("click", () => {
+  if (!isResamplingToPad) {
+    if (!selectedKey) {
+      alert("Seleziona prima un pad su cui salvare il Resample.");
+      return;
+    }
+    if (window.GirloniAudio.isMasterRecording()) {
+      alert("Ferma prima la registrazione REC OUT in alto.");
+      return;
+    }
+
+    resampleTargetKey = selectedKey;
+    isResamplingToPad = true;
+    window.GirloniAudio.startMasterRecording();
+    resampleBtnEl.classList.add("is-recording");
+    resampleBtnEl.textContent = `■ STOP RESAMPLE (${resampleTargetKey})`;
+  } else {
+    isResamplingToPad = false;
+    resampleBtnEl.classList.remove("is-recording");
+    resampleBtnEl.textContent = "● RESAMPLE SU PAD";
+
+    const wavBlob = window.GirloniAudio.stopMasterRecording();
+    const target = resampleTargetKey;
+    resampleTargetKey = null;
+
+    if (wavBlob && target) {
+      const reader = new FileReader();
+      reader.onloadend = async () => {
+        await assignAudioDataUrl(target, reader.result, `RES-${target}`);
+      };
+      reader.readAsDataURL(wavBlob);
+    }
+  }
+});
+
 // MASTER OUTPUT RECORDING (.WAV)
 function formatRecTime(ms) {
   const totalSec = Math.floor(ms / 1000);
@@ -150,6 +261,11 @@ function formatRecTime(ms) {
 }
 
 recOutBtnEl.addEventListener("click", () => {
+  if (isResamplingToPad) {
+    alert("Ferma prima il RESAMPLE su pad.");
+    return;
+  }
+
   if (!window.GirloniAudio.isMasterRecording()) {
     window.GirloniAudio.startMasterRecording();
     masterRecStartMs = Date.now();
@@ -385,7 +501,7 @@ bindVerticalFader(volFaderTrackEl, {
 bindVerticalFader(pitchFaderTrackEl, {
   onChange: async (val) => {
     if (!selectedKey || !padsData[selectedKey]) return;
-    const snapped = Math.round(val * 2) / 2; // step da mezzo semitono
+    const snapped = Math.round(val * 2) / 2;
     padsData[selectedKey].pitch = snapped;
     setPitchFaderVisual(snapped);
     window.GirloniAudio.setPadPitch(selectedKey, snapped);
@@ -788,7 +904,6 @@ function handlePressEnd(padNum) {
     recordingKey = null;
   }
 
-  // Modalità Gate (1-SHOT OFF): ferma il suono al rilascio
   const item = padsData[key];
   if (item && item.oneShot === false && !item.loop && window.GirloniAudio.isPlaying(key)) {
     window.GirloniAudio.releasePad(key, typeof item.release === "number" ? item.release : 0.05);
@@ -947,21 +1062,47 @@ endRangeEl.addEventListener("input", async () => {
 
 importBtnEl.addEventListener("click", () => {
   if (!selectedKey) {
-    alert("Seleziona prima un pad su cui caricare il file audio.");
+    alert("Seleziona prima un pad su cui caricare il file audio o video.");
     return;
   }
   fileInputEl.click();
 });
 
-fileInputEl.addEventListener("change", (e) => {
+fileInputEl.addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
   if (!file || !selectedKey) return;
-  const reader = new FileReader();
-  reader.onloadend = async () => {
-    const cleanName = file.name.replace(/\.[^/.]+$/, "").slice(0, 16);
-    await assignAudioDataUrl(selectedKey, reader.result, cleanName);
-  };
-  reader.readAsDataURL(file);
+
+  const cleanName = file.name.replace(/\.[^/.]+$/, "").slice(0, 16);
+  const isVideo =
+    file.type.startsWith("video/") ||
+    /\.(mp4|mov|m4v|webm)$/i.test(file.name);
+
+  if (isVideo) {
+    const origText = importBtnEl.textContent;
+    importBtnEl.textContent = "ESTRAZIONE...";
+    importBtnEl.disabled = true;
+    try {
+      const wavBlob = await window.GirloniAudio.extractAudioWavFromVideoFile(file);
+      const reader = new FileReader();
+      reader.onloadend = async () => {
+        await assignAudioDataUrl(selectedKey, reader.result, cleanName);
+        importBtnEl.textContent = origText;
+        importBtnEl.disabled = false;
+      };
+      reader.readAsDataURL(wavBlob);
+    } catch (err) {
+      alert("Impossibile estrarre l'audio da questo video. Prova un file più corto o in formato MP4/MOV.");
+      importBtnEl.textContent = origText;
+      importBtnEl.disabled = false;
+    }
+  } else {
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      await assignAudioDataUrl(selectedKey, reader.result, cleanName);
+    };
+    reader.readAsDataURL(file);
+  }
+
   fileInputEl.value = "";
 });
 
