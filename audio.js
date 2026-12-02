@@ -58,6 +58,7 @@
 
   const decodedCache = {};
   const activeVoices = {};
+  const allLiveVoices = new Set();
 
   function makeDistortionCurve(amount = 60) {
     const k = typeof amount === "number" ? amount : 60;
@@ -332,7 +333,6 @@
     return new Blob([view], { type: "audio/wav" });
   }
 
-  // Estrae la traccia audio da un file video (.mp4, .mov, .webm) e restituisce un Blob WAV leggero
   async function extractAudioWavFromVideoFile(file) {
     ensureContext();
     const arrBuf = await file.arrayBuffer();
@@ -555,8 +555,7 @@
     osc.stop(now + 0.05);
   }
 
-  function stopPad(key, releaseSec = 0.015) {
-    const voice = activeVoices[key];
+  function stopVoiceObject(voice, releaseSec = 0.015) {
     if (!voice) return;
     const rel = Math.max(0.01, releaseSec);
     try {
@@ -566,9 +565,15 @@
       voice.gainNode.gain.linearRampToValueAtTime(0, now + rel);
       voice.source.stop(now + rel + 0.01);
     } catch {}
-    const cb = voice.onEnded;
+    allLiveVoices.delete(voice);
+  }
+
+  function stopPad(key, releaseSec = 0.015) {
+    const voice = activeVoices[key];
+    if (!voice) return;
     delete activeVoices[key];
-    if (cb) cb();
+    stopVoiceObject(voice, releaseSec);
+    if (voice.onEnded) voice.onEnded();
   }
 
   function releasePad(key, releaseSec = 0.05) {
@@ -579,15 +584,27 @@
     Object.keys(activeVoices).forEach((key) => {
       stopPad(key, 0.015);
     });
+    // Sicurezza extra: ferma qualsiasi voce residua
+    Array.from(allLiveVoices).forEach((voice) => {
+      stopVoiceObject(voice, 0.015);
+    });
+    allLiveVoices.clear();
   }
 
   async function playPad(key, item, onEnded) {
     if (!item || !item.wavDataUrl) return false;
     ensureContext();
 
-    if (item.loop && activeVoices[key]) {
-      stopPad(key, 0.02);
-      return false;
+    // Se il pad è già in riproduzione:
+    // - con LOOP attivo fa toggle (si ferma)
+    // - con LOOP spento ferma la copia precedente prima di ripartire (zero voci orfane)
+    if (activeVoices[key]) {
+      if (item.loop) {
+        stopPad(key, 0.02);
+        return false;
+      } else {
+        stopPad(key, 0.01);
+      }
     }
 
     const chokeGroup = item.choke && item.choke !== "off" ? String(item.choke) : null;
@@ -656,7 +673,7 @@
       source.start(0, start, duration);
     }
 
-    activeVoices[key] = {
+    const voiceObj = {
       source,
       gainNode,
       toneFilter,
@@ -670,7 +687,11 @@
       onEnded,
     };
 
+    activeVoices[key] = voiceObj;
+    allLiveVoices.add(voiceObj);
+
     source.onended = () => {
+      allLiveVoices.delete(voiceObj);
       if (activeVoices[key]?.source === source) {
         delete activeVoices[key];
         if (onEnded) onEnded();
