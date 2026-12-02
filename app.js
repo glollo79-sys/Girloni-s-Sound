@@ -48,12 +48,10 @@ const endRangeEl = document.getElementById("endRange");
 const startValEl = document.getElementById("startVal");
 const endValEl = document.getElementById("endVal");
 
-// SAMPLE TOOLS (Phase 2)
 const chop4BtnEl = document.getElementById("chop4Btn");
 const chop8BtnEl = document.getElementById("chop8Btn");
 const resampleBtnEl = document.getElementById("resampleBtn");
 
-// PAD CTRL PRO elements
 const volValEl = document.getElementById("volVal");
 const volFaderTrackEl = document.getElementById("volFaderTrack");
 const volFaderFillEl = document.getElementById("volFaderFill");
@@ -149,6 +147,13 @@ function initVuMeter() {
   requestAnimationFrame(updateVu);
 }
 
+// Aggiorna la classe .selected senza distruggere i pulsanti durante il tocco
+function updateSelectedPadHighlight() {
+  padGridEl.querySelectorAll(".pad").forEach((el) => {
+    el.classList.toggle("selected", el.dataset.padKey === selectedKey);
+  });
+}
+
 // AUTO-CHOP (4 o 8 fette uguali su pad vuoti con Choke 1)
 async function performAutoChop(numSlices) {
   if (!selectedKey || !padsData[selectedKey] || !currentSelectedBuffer) {
@@ -166,7 +171,6 @@ async function performAutoChop(numSlices) {
     return;
   }
 
-  // Trova pad vuoti nel banco attivo
   const emptyKeys = [];
   for (let i = 1; i <= PADS_PER_BANK; i++) {
     const k = `${activeBank}${i}`;
@@ -339,8 +343,6 @@ kitFileInputEl.addEventListener("change", (e) => {
       stopSequencer();
       stopPlayheadLoop();
 
-      Object.keys(padsData).forEach((k) => window.GirloniAudio.clearCache(k));
-
       padsData = parsed.pads || {};
       seqState =
         parsed.seq && Array.isArray(parsed.seq.events)
@@ -479,7 +481,6 @@ function bindVerticalFader(trackEl, { onChange, onRelease, onDoubleClick }) {
   }
 }
 
-// BIND PAD CTRL FADERS
 bindVerticalFader(volFaderTrackEl, {
   onChange: async (val) => {
     if (!selectedKey || !padsData[selectedKey]) return;
@@ -552,7 +553,6 @@ bindVerticalFader(toneFaderTrackEl, {
   },
 });
 
-// ATTACK & RELEASE
 atkRangeEl.addEventListener("input", async () => {
   if (!selectedKey || !padsData[selectedKey]) return;
   const val = parseFloat(atkRangeEl.value);
@@ -569,7 +569,6 @@ relRangeEl.addEventListener("input", async () => {
   await window.GirloniStorage.savePads(padsData);
 });
 
-// CHOKE GROUP
 chokeButtonsEl.addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-choke]");
   if (!btn || !selectedKey || !padsData[selectedKey]) return;
@@ -580,7 +579,6 @@ chokeButtonsEl.addEventListener("click", async (e) => {
   renderGrid();
 });
 
-// 1-SHOT SWITCH
 oneShotBtnEl.addEventListener("click", async () => {
   if (!selectedKey || !padsData[selectedKey]) return;
   const current = padsData[selectedKey].oneShot !== false;
@@ -805,7 +803,6 @@ async function playSample(key, { recordToSeq = false } = {}) {
 async function assignAudioDataUrl(key, dataUrl, customName = null) {
   window.GirloniAudio.ensureContext();
   window.GirloniAudio.stopPad(key);
-  window.GirloniAudio.clearCache(key);
 
   const buf = await window.GirloniAudio.getAudioBuffer(key, dataUrl, false);
   padsData[key] = {
@@ -870,26 +867,25 @@ function stopMicRecording(key) {
   recordingKey = null;
 }
 
-async function handlePressStart(padNum) {
+// Tocco immediato: suona subito senza aspettare syncEditor né ricreare il DOM
+function handlePressStart(padNum) {
   window.GirloniAudio.ensureContext();
   const key = `${activeBank}${padNum}`;
   selectedKey = key;
-  await syncEditor();
-  renderGrid();
+  updateSelectedPadHighlight();
 
-  if (isSelectMode) return;
-
-  if (padsData[key]) {
-    playSample(key, { recordToSeq: true });
-    return;
+  if (!isSelectMode) {
+    if (padsData[key]) {
+      playSample(key, { recordToSeq: true });
+    } else if (!recordingKey) {
+      recordingKey = key;
+      pressTimer = setTimeout(() => {
+        startMicRecording(key);
+      }, LONG_PRESS_MS);
+    }
   }
 
-  if (!recordingKey) {
-    recordingKey = key;
-    pressTimer = setTimeout(() => {
-      startMicRecording(key);
-    }, LONG_PRESS_MS);
-  }
+  syncEditor();
 }
 
 function handlePressEnd(padNum) {
@@ -932,16 +928,17 @@ function updateToggleButtonsUi() {
 }
 
 async function syncEditor() {
+  const targetKey = selectedKey;
   updateToggleButtonsUi();
   stopPlayheadLoop();
 
-  if (!selectedKey || !padsData[selectedKey]) {
+  if (!targetKey || !padsData[targetKey]) {
     currentSelectedBuffer = null;
     padNameInputEl.value = "";
-    padNameInputEl.placeholder = selectedKey ? `PAD ${selectedKey} (vuoto)` : "Nessun pad selezionato";
+    padNameInputEl.placeholder = targetKey ? `PAD ${targetKey} (vuoto)` : "Nessun pad selezionato";
     padNameInputEl.disabled = true;
     padDurationLabelEl.textContent = "";
-    vuPadNameEl.textContent = selectedKey || "---";
+    vuPadNameEl.textContent = targetKey || "---";
     startRangeEl.value = 0;
     endRangeEl.value = 1;
     startValEl.textContent = "0.00s";
@@ -958,8 +955,10 @@ async function syncEditor() {
     return;
   }
 
-  const item = padsData[selectedKey];
-  const buf = await window.GirloniAudio.getAudioBuffer(selectedKey, item.wavDataUrl, Boolean(item.reverse));
+  const item = padsData[targetKey];
+  const buf = await window.GirloniAudio.getAudioBuffer(targetKey, item.wavDataUrl, Boolean(item.reverse));
+  if (selectedKey !== targetKey) return;
+
   currentSelectedBuffer = buf;
 
   const dur = buf.duration;
@@ -973,9 +972,9 @@ async function syncEditor() {
   const rel = typeof item.release === "number" ? item.release : 0.03;
 
   padNameInputEl.disabled = false;
-  padNameInputEl.value = item.name || selectedKey;
+  padNameInputEl.value = item.name || targetKey;
   padDurationLabelEl.textContent = `(${dur.toFixed(2)}s)`;
-  vuPadNameEl.textContent = item.name || selectedKey;
+  vuPadNameEl.textContent = item.name || targetKey;
   startRangeEl.max = dur;
   endRangeEl.max = dur;
   startRangeEl.value = start;
@@ -993,7 +992,7 @@ async function syncEditor() {
   atkValEl.textContent = `${Math.round(atk * 1000)}ms`;
   relValEl.textContent = `${Math.round(rel * 1000)}ms`;
 
-  const playheadSec = window.GirloniAudio.getPadPlayhead(selectedKey);
+  const playheadSec = window.GirloniAudio.getPadPlayhead(targetKey);
   drawWaveform(buf, start, end, playheadSec);
   if (playheadSec !== null) {
     startPlayheadLoop();
@@ -1109,7 +1108,6 @@ fileInputEl.addEventListener("change", async (e) => {
 clearBtnEl.addEventListener("click", async () => {
   if (!selectedKey || !padsData[selectedKey]) return;
   window.GirloniAudio.stopPad(selectedKey);
-  window.GirloniAudio.clearCache(selectedKey);
   delete padsData[selectedKey];
   await window.GirloniStorage.savePads(padsData);
   await syncEditor();
