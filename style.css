@@ -216,7 +216,7 @@ body {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(320px, 1.15fr) minmax(320px, 1.4fr) 136px;
+  grid-template-columns: minmax(310px, 1.1fr) minmax(320px, 1.35fr) 216px;
   gap: 10px;
 }
 
@@ -507,7 +507,7 @@ body {
 
 .pad-badges {
   display: flex;
-  gap: 3px;
+  gap: 2px;
   flex-shrink: 0;
 }
 
@@ -515,7 +515,7 @@ body {
   font-family: monospace;
   font-size: 8px;
   font-weight: 900;
-  padding: 1px 4px;
+  padding: 1px 3px;
   border-radius: 3px;
 }
 
@@ -529,6 +529,12 @@ body {
   background: rgba(168, 85, 247, 0.25);
   color: #d8b4fe;
   border: 1px solid rgba(168, 85, 247, 0.7);
+}
+
+.choke-badge {
+  background: rgba(251, 146, 60, 0.22);
+  color: var(--orange);
+  border: 1px solid rgba(251, 146, 60, 0.7);
 }
 
 .pad.playing .pad-badge,
@@ -819,7 +825,7 @@ body {
   box-shadow: 0 0 14px rgba(255, 42, 95, 0.85);
 }
 
-/* VERTICAL HARDWARE FADERS (PERFORM 4x2 & VOLUME) */
+/* VERTICAL HARDWARE FADERS (PERFORM 4x2) */
 .fx-faders-grid {
   flex: 1;
   min-height: 0;
@@ -919,42 +925,153 @@ body {
   box-shadow: 0 0 6px var(--cyan);
 }
 
-/* RIGHT COLUMN: PAD CONTROLS */
+/* RIGHT COLUMN: PAD CTRL PRO */
 .col-controls {
-  align-items: center;
+  gap: 8px;
+  overflow-y: auto;
 }
 
-.pad-fader-wrap {
+.pad-faders-2x2 {
   flex: 1;
-  width: 100%;
-  min-height: 0;
+  min-height: 210px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 6px;
+}
+
+.mini-fader-box {
   background: var(--panel-deep);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 14px 8px;
+  border-radius: 9px;
+  padding: 6px 4px 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 0;
 }
 
+.mini-label {
+  font-family: monospace;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.mini-val {
+  font-family: monospace;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--cyan);
+}
+
+.mini-track {
+  width: 18px;
+  min-height: 48px;
+  margin: 4px 0;
+}
+
+.mini-thumb {
+  width: 28px;
+  height: 13px;
+}
+
+/* ATTACK / RELEASE */
+.env-wrap {
+  flex-shrink: 0;
+  background: var(--panel-deep);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.env-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: monospace;
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.env-row input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--violet);
+  cursor: pointer;
+}
+
+.env-row span:last-child {
+  color: var(--text);
+  min-width: 32px;
+  text-align: right;
+}
+
+/* CHOKE GROUP */
+.choke-wrap {
+  flex-shrink: 0;
+  background: var(--panel-deep);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+}
+
+.choke-btns {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  width: 100%;
+}
+
+.choke-btn {
+  background: #07090f;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 4px 0;
+  font-family: monospace;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 80ms ease;
+}
+
+.choke-btn.active {
+  background: var(--orange);
+  color: #07090e;
+  border-color: #ffffff;
+  box-shadow: 0 0 10px rgba(251, 146, 60, 0.7);
+}
+
+/* SWITCHES */
 .switches-wrap {
   flex-shrink: 0;
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
   background: var(--panel-deep);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px;
+  border-radius: 9px;
+  padding: 8px 10px;
 }
 
-.switch-row {
+.switch-inline-row {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .switch-label {
@@ -967,9 +1084,9 @@ body {
 
 /* PILL TOGGLE SWITCH */
 .pill-switch {
-  width: 54px;
-  height: 26px;
-  border-radius: 13px;
+  width: 46px;
+  height: 22px;
+  border-radius: 11px;
   border: 1px solid var(--border-light);
   background: #080a10;
   padding: 2px;
@@ -982,8 +1099,8 @@ body {
 }
 
 .pill-knob {
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: linear-gradient(180deg, #94a3b8 0%, #64748b 100%);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.7);
@@ -993,11 +1110,11 @@ body {
 .pill-switch.is-on-cyan {
   background: rgba(34, 211, 238, 0.35);
   border-color: var(--cyan);
-  box-shadow: 0 0 12px rgba(34, 211, 238, 0.55), inset 0 1px 4px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 0 10px rgba(34, 211, 238, 0.55), inset 0 1px 4px rgba(0, 0, 0, 0.4);
 }
 
 .pill-switch.is-on-cyan .pill-knob {
-  transform: translateX(28px);
+  transform: translateX(24px);
   background: #ffffff;
   box-shadow: 0 0 8px var(--cyan);
 }
@@ -1005,17 +1122,17 @@ body {
 .pill-switch.is-on-violet {
   background: rgba(168, 85, 247, 0.4);
   border-color: var(--violet);
-  box-shadow: 0 0 12px rgba(168, 85, 247, 0.6), inset 0 1px 4px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 0 10px rgba(168, 85, 247, 0.6), inset 0 1px 4px rgba(0, 0, 0, 0.4);
 }
 
 .pill-switch.is-on-violet .pill-knob {
-  transform: translateX(28px);
+  transform: translateX(24px);
   background: #ffffff;
   box-shadow: 0 0 8px var(--violet);
 }
 
 /* RESPONSIVE PER SMARTPHONE / SCHERMI VERTICALI */
-@media (max-width: 900px) {
+@media (max-width: 960px) {
   html,
   body {
     overflow: auto;
@@ -1026,10 +1143,7 @@ body {
     min-height: 100%;
   }
 
-  .topbar {
-    flex-wrap: wrap;
-  }
-
+  .topbar,
   .top-right {
     flex-wrap: wrap;
   }
@@ -1049,21 +1163,13 @@ body {
   }
 
   .vfader-track {
-    min-height: 110px;
+    min-height: 90px;
   }
 
-  .col-controls {
-    flex-direction: row;
-    align-items: stretch;
-  }
-
-  .pad-fader-wrap {
-    flex: 1;
-  }
-
-  .switches-wrap {
-    flex: 1;
-    justify-content: center;
+  .pad-faders-2x2 {
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: 1fr;
+    min-height: 150px;
   }
 }
 
@@ -1182,9 +1288,4 @@ body {
 .bright-violet-dot {
   background: var(--violet);
   box-shadow: 0 0 8px var(--violet);
-}
-
-.red-dot {
-  background: var(--red);
-  box-shadow: 0 0 8px var(--red);
 }
