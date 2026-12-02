@@ -31,7 +31,7 @@ let isFxHold = false;
 let isSelectMode = false;
 let isOverwriteMode = false;
 let isKeysMode = false;
-let keysScale = "penta"; // "penta" | "chrom"
+let keysScale = "penta";
 
 let seqLoopStartTime = 0;
 let seqTimer = null;
@@ -47,6 +47,9 @@ let resampleTargetKey = null;
 
 let savePadsTimer = null;
 let saveSeqTimer = null;
+
+// Tracciamento multi-touch per i pad (pointerId -> { padNum, btnEl })
+const activePadPointers = new Map();
 
 function getActivePattern() {
   return seqState.patterns[seqState.activePattern] || seqState.patterns[0];
@@ -100,6 +103,9 @@ function semitoneToLabel(offset) {
 }
 
 // DOM REFERENCES
+const workspaceEl = document.getElementById("workspace");
+const projectMenuBtnEl = document.getElementById("projectMenuBtn");
+const projectDropdownEl = document.getElementById("projectDropdown");
 const projectBadgeEl = document.getElementById("projectBadge");
 const newProjectBtnEl = document.getElementById("newProjectBtn");
 const exportKitBtnEl = document.getElementById("exportKitBtn");
@@ -197,19 +203,43 @@ const perfPatternBtnsEl = document.getElementById("perfPatternBtns");
 const holdFxBtnEl = document.getElementById("holdFxBtn");
 const resetFxBtnEl = document.getElementById("resetFxBtn");
 
+// MENU PROGETTO DROPDOWN
+function closeProjectMenu() {
+  projectDropdownEl.style.display = "none";
+  projectMenuBtnEl.setAttribute("aria-expanded", "false");
+}
+
+projectMenuBtnEl.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const isOpen = projectDropdownEl.style.display === "flex";
+  projectDropdownEl.style.display = isOpen ? "none" : "flex";
+  projectMenuBtnEl.setAttribute("aria-expanded", String(!isOpen));
+});
+
+document.addEventListener("pointerdown", (e) => {
+  if (
+    projectDropdownEl.style.display === "flex" &&
+    !projectDropdownEl.contains(e.target) &&
+    !projectMenuBtnEl.contains(e.target)
+  ) {
+    closeProjectMenu();
+  }
+});
+
 function updateProjectBadge() {
   if (projectBadgeEl) {
     projectBadgeEl.textContent = currentProjectName;
   }
 }
 
-// 16-STEP LED BAR INIT & UPDATE
+// 16-STEP LED BAR NUMERATA (1..16)
 const stepLedEls = [];
 function initSeqLedBar() {
   seqLedBarEl.innerHTML = "";
   for (let i = 0; i < 16; i++) {
     const el = document.createElement("div");
     el.className = `step-led ${i % 4 === 0 ? "beat-start" : ""}`;
+    el.textContent = String(i + 1);
     seqLedBarEl.appendChild(el);
     stepLedEls.push(el);
   }
@@ -230,7 +260,7 @@ function updateSeqLedBar(currentStepInLoop = -1) {
   }
 }
 
-// VU METER INIT & LOOP
+// VU METER
 const vuSegEls = [];
 function initVuMeter() {
   vuMeterEl.innerHTML = "";
@@ -267,6 +297,7 @@ function updateSelectedPadHighlight() {
 
 // STADIO ZERO: NUOVO PROGETTO
 async function resetToFactoryZero({ askConfirm = true } = {}) {
+  closeProjectMenu();
   if (askConfirm) {
     const ok = confirm(
       "Vuoi riportare tutta la console allo stadio zero?\n\nVerranno caricati i 16 suoni di fabbrica sul BANK A, svuotati B/C/D, azzerati gli effetti e tutti gli 8 pattern."
@@ -288,9 +319,6 @@ async function resetToFactoryZero({ askConfirm = true } = {}) {
   isKeysMode = false;
   updatePadModesUi();
 
-  newProjectBtnEl.disabled = true;
-  newProjectBtnEl.textContent = "CARICO...";
-
   try {
     window.GirloniAudio.clearCache();
     padsData = await window.GirloniFactoryKit.generateFactoryBankA();
@@ -310,9 +338,8 @@ async function resetToFactoryZero({ askConfirm = true } = {}) {
     updateSeqUi();
     await syncEditor();
     renderGrid();
-  } finally {
-    newProjectBtnEl.disabled = false;
-    newProjectBtnEl.textContent = "↺ NUOVO";
+  } catch (err) {
+    alert("Errore durante il reset del progetto.");
   }
 }
 
@@ -478,6 +505,7 @@ recOutBtnEl.addEventListener("click", () => {
 
 // SALVA / CARICA PROGETTO (.JSON)
 exportKitBtnEl.addEventListener("click", () => {
+  closeProjectMenu();
   const entered = prompt("Nome del progetto da salvare:", currentProjectName);
   if (entered === null) return;
   const cleanTitle = entered.trim() || "Nuovo Progetto";
@@ -504,6 +532,7 @@ exportKitBtnEl.addEventListener("click", () => {
 });
 
 importKitBtnEl.addEventListener("click", () => {
+  closeProjectMenu();
   kitFileInputEl.click();
 });
 
@@ -554,7 +583,7 @@ function updatePadModesUi() {
   selectModeBtnEl.classList.toggle("is-on-amber", isSelectMode);
   overwriteModeBtnEl.classList.toggle("is-on-red", isOverwriteMode);
   keysModeBtnEl.classList.toggle("is-on-violet", isKeysMode);
-  keysScaleBtnEl.style.display = isKeysMode ? "inline-block" : "none";
+  keysScaleBtnEl.style.display = isKeysMode ? "inline-flex" : "none";
   keysScaleBtnEl.textContent = keysScale === "penta" ? "PENTA" : "CROM";
 
   padsPanelEl.classList.toggle("select-mode-active", isSelectMode);
@@ -564,7 +593,7 @@ function updatePadModesUi() {
   if (isSelectMode) {
     modeBannerEl.style.display = "block";
     modeBannerEl.className = "mode-banner amber";
-    modeBannerEl.textContent = "MODALITÀ SELECT — Clicca un pad per modificarlo in silenzio";
+    modeBannerEl.textContent = "SELECT ATTIVO — Tocca un pad per modificarlo in silenzio";
   } else if (isOverwriteMode) {
     modeBannerEl.style.display = "block";
     modeBannerEl.className = "mode-banner red";
@@ -573,7 +602,7 @@ function updatePadModesUi() {
     const padLabel = selectedKey && padsData[selectedKey] ? padsData[selectedKey].name || selectedKey : "Nessun pad";
     modeBannerEl.style.display = "block";
     modeBannerEl.className = "mode-banner violet";
-    modeBannerEl.textContent = `TASTIERA KEYS (${keysScale === "penta" ? "Pentatonica" : "Cromatica"}) — Suono: ${padLabel}`;
+    modeBannerEl.textContent = `KEYS (${keysScale === "penta" ? "Pentatonica" : "Cromatica"}) — ${padLabel}`;
   } else {
     modeBannerEl.style.display = "none";
   }
@@ -675,10 +704,11 @@ function setToneFaderVisual(tone) {
   else toneValEl.textContent = t < 0 ? `LP ${Math.abs(t)}` : `HP ${t}`;
 }
 
-function bindVerticalFader(trackEl, { onChange, onRelease, onDoubleClick }) {
+// MULTI-TOUCH POINTER EVENTS PER FADER VERTICALI (ogni dito aggancia il suo fader)
+function bindVerticalFader(trackEl, { onChange, onRelease }) {
   const min = parseFloat(trackEl.dataset.min || "0");
   const max = parseFloat(trackEl.dataset.max || "1");
-  let dragging = false;
+  let activePointerId = null;
 
   const calcValueFromEvent = (e) => {
     const rect = trackEl.getBoundingClientRect();
@@ -688,20 +718,21 @@ function bindVerticalFader(trackEl, { onChange, onRelease, onDoubleClick }) {
   };
 
   trackEl.addEventListener("pointerdown", (e) => {
+    if (activePointerId !== null) return;
     e.preventDefault();
-    dragging = true;
+    activePointerId = e.pointerId;
     trackEl.setPointerCapture(e.pointerId);
     onChange(calcValueFromEvent(e));
   });
 
   trackEl.addEventListener("pointermove", (e) => {
-    if (!dragging) return;
+    if (e.pointerId !== activePointerId) return;
     onChange(calcValueFromEvent(e));
   });
 
   const endDrag = (e) => {
-    if (!dragging) return;
-    dragging = false;
+    if (e.pointerId !== activePointerId) return;
+    activePointerId = null;
     if (trackEl.hasPointerCapture(e.pointerId)) {
       trackEl.releasePointerCapture(e.pointerId);
     }
@@ -710,10 +741,6 @@ function bindVerticalFader(trackEl, { onChange, onRelease, onDoubleClick }) {
 
   trackEl.addEventListener("pointerup", endDrag);
   trackEl.addEventListener("pointercancel", endDrag);
-
-  if (onDoubleClick) {
-    trackEl.addEventListener("dblclick", onDoubleClick);
-  }
 }
 
 async function resetSelectedVol() {
@@ -762,7 +789,6 @@ bindVerticalFader(volFaderTrackEl, {
     window.GirloniAudio.setPadVolume(selectedKey, rounded);
   },
   onRelease: () => scheduleSavePads(150),
-  onDoubleClick: resetSelectedVol,
 });
 
 bindVerticalFader(pitchFaderTrackEl, {
@@ -774,7 +800,6 @@ bindVerticalFader(pitchFaderTrackEl, {
     window.GirloniAudio.setPadPitch(selectedKey, snapped);
   },
   onRelease: () => scheduleSavePads(150),
-  onDoubleClick: resetSelectedPitch,
 });
 
 bindVerticalFader(panFaderTrackEl, {
@@ -786,7 +811,6 @@ bindVerticalFader(panFaderTrackEl, {
     window.GirloniAudio.setPadPan(selectedKey, rounded);
   },
   onRelease: () => scheduleSavePads(150),
-  onDoubleClick: resetSelectedPan,
 });
 
 bindVerticalFader(toneFaderTrackEl, {
@@ -798,7 +822,6 @@ bindVerticalFader(toneFaderTrackEl, {
     window.GirloniAudio.setPadTone(selectedKey, rounded);
   },
   onRelease: () => scheduleSavePads(150),
-  onDoubleClick: resetSelectedTone,
 });
 
 atkRangeEl.addEventListener("input", () => {
@@ -850,7 +873,7 @@ oneShotBtnEl.addEventListener("click", async () => {
   updateToggleButtonsUi();
 });
 
-// PERFORM FX VERTICAL FADERS (8 FX)
+// PERFORM FX VERTICAL FADERS (8 FX multi-touch)
 function updateFxVisual(fxName, val) {
   const pct = Math.max(0, Math.min(100, Math.round(val * 100)));
   const valId = `fxVal${fxName.charAt(0).toUpperCase() + fxName.slice(1)}`;
@@ -884,10 +907,6 @@ document.querySelectorAll('[data-vfader="fx"]').forEach((trackEl) => {
         window.GirloniAudio.setPerformFx(fxName, 0);
         updateFxVisual(fxName, 0);
       }
-    },
-    onDoubleClick: () => {
-      window.GirloniAudio.setPerformFx(fxName, 0);
-      updateFxVisual(fxName, 0);
     },
   });
 });
@@ -1139,7 +1158,6 @@ function stopMicRecording(key) {
 function handlePressStart(padNum, btnEl = null) {
   window.GirloniAudio.ensureContext();
 
-  // Modalità tastiera melodica KEYS
   if (isKeysMode) {
     if (!selectedKey || !padsData[selectedKey]) return;
     const offsets = keysScale === "penta" ? PENTA_OFFSETS : CHROM_OFFSETS;
@@ -1240,7 +1258,7 @@ async function syncEditor() {
   if (!targetKey || !padsData[targetKey]) {
     currentSelectedBuffer = null;
     padNameInputEl.value = "";
-    padNameInputEl.placeholder = targetKey ? `PAD ${targetKey} (vuoto)` : "Nessun pad selezionato";
+    padNameInputEl.placeholder = targetKey ? `PAD ${targetKey} (vuoto)` : "Seleziona un pad";
     padNameInputEl.disabled = true;
     padDurationLabelEl.textContent = "";
     vuPadNameEl.textContent = targetKey || "---";
@@ -1468,7 +1486,6 @@ function updateSeqUi() {
   barsValEl.textContent = `${pat.bars} bar`;
   seqEventsLabelEl.textContent = `${pat.events.length}`;
 
-  // Aggiorna i pulsanti P1..P8 sia in SEQUENCE che in PERFORM
   [seqPatternBtnsEl, perfPatternBtnsEl].forEach((container) => {
     if (!container) return;
     container.querySelectorAll("[data-pattern]").forEach((btn) => {
@@ -1508,7 +1525,7 @@ function tickSequencer() {
   const elapsed = (window.GirloniAudio.getCurrentTime() - seqLoopStartTime) % loopDur;
   const currentStep = Math.floor(elapsed / stepDur) % totalSteps;
 
-  seqStepLabelEl.textContent = `STEP: ${currentStep + 1} / ${totalSteps}`;
+  seqStepLabelEl.textContent = `${currentStep + 1} / ${totalSteps}`;
 
   if (currentStep !== lastTriggeredStep) {
     lastTriggeredStep = currentStep;
@@ -1558,7 +1575,7 @@ function stopSequencer() {
   if (beatLedEl) {
     beatLedEl.classList.remove("flash", "accent");
   }
-  seqStepLabelEl.textContent = "STEP: -- / --";
+  seqStepLabelEl.textContent = "-- / --";
   updateSeqUi();
 }
 
@@ -1621,6 +1638,7 @@ helpModalEl.addEventListener("click", (e) => {
   }
 });
 
+// NAV TABS + LAYOUT DINAMICO (Opzione A: 3 colonne in SAMPLE, 2 colonne ampie in SEQUENCE / PERFORM)
 document.querySelector(".nav-tabs").addEventListener("click", (e) => {
   const btn = e.target.closest("[data-tab]");
   if (!btn) return;
@@ -1631,13 +1649,17 @@ document.querySelector(".nav-tabs").addEventListener("click", (e) => {
   sequenceSectionEl.style.display = activeTab === "sequence" ? "flex" : "none";
   performSectionEl.style.display = activeTab === "perform" ? "flex" : "none";
 
+  workspaceEl.classList.toggle("layout-two-col", activeTab !== "sample");
+
   if (activeTab === "sample" && currentSelectedBuffer && selectedKey && padsData[selectedKey]) {
-    drawWaveform(
-      currentSelectedBuffer,
-      padsData[selectedKey].start ?? 0,
-      padsData[selectedKey].end ?? currentSelectedBuffer.duration,
-      window.GirloniAudio.getPadPlayhead(selectedKey)
-    );
+    requestAnimationFrame(() => {
+      drawWaveform(
+        currentSelectedBuffer,
+        padsData[selectedKey].start ?? 0,
+        padsData[selectedKey].end ?? currentSelectedBuffer.duration,
+        window.GirloniAudio.getPadPlayhead(selectedKey)
+      );
+    });
   }
 });
 
@@ -1650,16 +1672,48 @@ document.getElementById("bankButtons").addEventListener("click", (e) => {
   renderGrid();
 });
 
+// BINDING POINTER EVENTS MULTI-TOUCH PER I PAD
+function bindPadPointerEvents(btn, padNum) {
+  btn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    btn.classList.add("is-pressed");
+    if (btn.setPointerCapture) {
+      try {
+        btn.setPointerCapture(e.pointerId);
+      } catch {}
+    }
+    activePadPointers.set(e.pointerId, { padNum, btn });
+    handlePressStart(padNum, btn);
+  });
+
+  const releaseHandler = (e) => {
+    const info = activePadPointers.get(e.pointerId);
+    if (!info) return;
+    activePadPointers.delete(e.pointerId);
+    info.btn.classList.remove("is-pressed");
+    if (info.btn.hasPointerCapture && info.btn.hasPointerCapture(e.pointerId)) {
+      try {
+        info.btn.releasePointerCapture(e.pointerId);
+      } catch {}
+    }
+    handlePressEnd(info.padNum);
+  };
+
+  btn.addEventListener("pointerup", releaseHandler);
+  btn.addEventListener("pointercancel", releaseHandler);
+}
+
 function renderGrid() {
   padGridEl.innerHTML = "";
+  activePadPointers.clear();
 
-  // Modalità Tastiera Melodica KEYS
   if (isKeysMode) {
     const offsets = keysScale === "penta" ? PENTA_OFFSETS : CHROM_OFFSETS;
     for (let i = 1; i <= PADS_PER_BANK; i++) {
       const offset = offsets[i - 1] ?? 0;
       const isRoot = offset % 12 === 0;
       const btn = document.createElement("button");
+      btn.type = "button";
       btn.className = `pad key-pad ${isRoot ? "key-root" : ""}`;
       btn.innerHTML = `
         <div class="pad-top">
@@ -1670,22 +1724,12 @@ function renderGrid() {
           <span class="pad-label">${offset === 0 ? "ROOT" : `+${offset} st`}</span>
         </div>
       `;
-
-      btn.addEventListener("mousedown", () => handlePressStart(i, btn));
-      btn.addEventListener("mouseup", () => handlePressEnd(i));
-      btn.addEventListener("mouseleave", () => handlePressEnd(i));
-      btn.addEventListener("touchstart", (ev) => {
-        ev.preventDefault();
-        handlePressStart(i, btn);
-      }, { passive: false });
-      btn.addEventListener("touchend", () => handlePressEnd(i));
-
+      bindPadPointerEvents(btn, i);
       padGridEl.appendChild(btn);
     }
     return;
   }
 
-  // Modalità Pad normale
   for (let i = 1; i <= PADS_PER_BANK; i++) {
     const key = `${activeBank}${i}`;
     const item = padsData[key];
@@ -1696,6 +1740,7 @@ function renderGrid() {
     const volPct = Math.max(0, Math.min(100, (vol / 1.5) * 100));
 
     const btn = document.createElement("button");
+    btn.type = "button";
     btn.className = `pad ${hasSample ? "loaded" : ""} ${selectedKey === key ? "selected" : ""} ${isPlaying ? "playing" : ""}`;
     btn.dataset.padKey = key;
 
@@ -1722,21 +1767,13 @@ function renderGrid() {
         <span class="led"></span>
       </div>
       <div class="pad-footer">
-        <span class="pad-label">${hasSample ? (item.name || key) : "VUOTO"}</span>
+        <span class="pad-label">${hasSample ? (item.name || key) : "Vuoto"}</span>
         ${badgesHtml}
       </div>
       ${volBarHtml}
     `;
 
-    btn.addEventListener("mousedown", () => handlePressStart(i, btn));
-    btn.addEventListener("mouseup", () => handlePressEnd(i));
-    btn.addEventListener("mouseleave", () => handlePressEnd(i));
-    btn.addEventListener("touchstart", (ev) => {
-      ev.preventDefault();
-      handlePressStart(i, btn);
-    }, { passive: false });
-    btn.addEventListener("touchend", () => handlePressEnd(i));
-
+    bindPadPointerEvents(btn, i);
     padGridEl.appendChild(btn);
   }
 }
