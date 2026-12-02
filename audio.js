@@ -325,7 +325,6 @@
     return new Blob([view], { type: "audio/wav" });
   }
 
-  // Converte un AudioBuffer (o una sua fetta startSec..endSec) in un Blob WAV leggero
   function audioBufferToWavBlob(audioBuffer, startSec = 0, endSec = null) {
     const sr = audioBuffer.sampleRate;
     const sIdx = Math.max(0, Math.min(audioBuffer.length, Math.floor((startSec || 0) * sr)));
@@ -599,12 +598,15 @@
     allLiveVoices.clear();
   }
 
-  async function playPad(key, item, onEnded) {
+  async function playPad(key, item, onEnded, options = {}) {
     if (!item || !item.wavDataUrl) return false;
     ensureContext();
 
+    const pitchOffset = typeof options.pitchOffset === "number" ? options.pitchOffset : 0;
+    const isMelodicKey = Boolean(options.isMelodicKey);
+
     if (activeVoices[key]) {
-      if (item.loop) {
+      if (item.loop && !isMelodicKey) {
         stopPad(key, 0.02);
         return false;
       } else {
@@ -635,14 +637,15 @@
     const end = Math.max(start + 0.02, Math.min(item.end ?? buffer.duration, buffer.duration));
     const duration = end - start;
 
-    const pitchSemitones = typeof item.pitch === "number" ? item.pitch : 0;
-    const playbackRate = Math.pow(2, pitchSemitones / 12);
+    const basePitch = typeof item.pitch === "number" ? item.pitch : 0;
+    const playbackRate = Math.pow(2, (basePitch + pitchOffset) / 12);
 
     const source = audioCtx.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.setValueAtTime(playbackRate, audioCtx.currentTime);
-    source.loop = Boolean(item.loop);
-    if (item.loop) {
+    const shouldLoop = Boolean(item.loop) && !isMelodicKey;
+    source.loop = shouldLoop;
+    if (shouldLoop) {
       source.loopStart = start;
       source.loopEnd = end;
     }
@@ -665,7 +668,7 @@
     gainNode.gain.setValueAtTime(0, now);
     gainNode.gain.linearRampToValueAtTime(targetVol, now + attackSec);
 
-    if (!item.loop) {
+    if (!shouldLoop) {
       const realDuration = duration / playbackRate;
       const fadeOutStart = Math.max(now + attackSec, now + realDuration - Math.min(releaseSec, realDuration * 0.45));
       gainNode.gain.setValueAtTime(targetVol, fadeOutStart);
@@ -681,7 +684,7 @@
     }
     gainNode.connect(masterGain);
 
-    if (item.loop) {
+    if (shouldLoop) {
       source.start(0, start);
     } else {
       source.start(0, start, duration);
@@ -696,7 +699,7 @@
       start,
       end,
       playbackRate,
-      loop: Boolean(item.loop),
+      loop: shouldLoop,
       choke: chokeGroup,
       onEnded,
     };
