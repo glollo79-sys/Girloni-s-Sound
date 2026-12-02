@@ -22,7 +22,7 @@
   let crushFilter = null;
   let crushMixNode = null;
 
-  // Flange (Modulated short delay)
+  // Flange
   let flangeDryGain = null;
   let flangeWetGain = null;
   let flangeDelay = null;
@@ -31,7 +31,7 @@
   let flangeLfoGain = null;
   let flangeMixNode = null;
 
-  // Chop (Tremolo / Stutter)
+  // Chop
   let chopGain = null;
   let chopLfo = null;
   let chopLfoGain = null;
@@ -207,19 +207,16 @@
       analyser.smoothingTimeConstant = 0.75;
       analyserData = new Uint8Array(analyser.fftSize);
 
-      // Catena Master Bus:
-      // masterGain -> lowpass -> highpass -> drive -> crush -> flange -> chop -> delay -> reverb -> limiter -> analyser -> destination
+      // Catena Master Bus
       masterGain.connect(lowpassFilter);
       lowpassFilter.connect(highpassFilter);
 
-      // Drive
       highpassFilter.connect(driveDryGain);
       driveDryGain.connect(driveMixNode);
       highpassFilter.connect(waveShaper);
       waveShaper.connect(driveWetGain);
       driveWetGain.connect(driveMixNode);
 
-      // Crush
       driveMixNode.connect(crushDryGain);
       crushDryGain.connect(crushMixNode);
       driveMixNode.connect(crushShaper);
@@ -227,7 +224,6 @@
       crushFilter.connect(crushWetGain);
       crushWetGain.connect(crushMixNode);
 
-      // Flange
       crushMixNode.connect(flangeDryGain);
       flangeDryGain.connect(flangeMixNode);
       crushMixNode.connect(flangeDelay);
@@ -236,10 +232,8 @@
       flangeDelay.connect(flangeWetGain);
       flangeWetGain.connect(flangeMixNode);
 
-      // Chop
       flangeMixNode.connect(chopGain);
 
-      // Delay
       chopGain.connect(delayDryGain);
       delayDryGain.connect(delayMixNode);
       chopGain.connect(delayNode);
@@ -248,7 +242,6 @@
       delayNode.connect(delayWetGain);
       delayWetGain.connect(delayMixNode);
 
-      // Reverb
       delayMixNode.connect(reverbDryGain);
       reverbDryGain.connect(limiter);
       delayMixNode.connect(reverbConvolver);
@@ -264,6 +257,28 @@
     }
 
     return audioCtx;
+  }
+
+  function applyToneToFilter(filterNode, tone, now) {
+    // tone in [-1, 1]: 0 = neutro, <0 = lowpass, >0 = highpass
+    const t = Math.max(-1, Math.min(1, tone || 0));
+    if (Math.abs(t) < 0.03) {
+      filterNode.type = "allpass";
+      filterNode.frequency.setTargetAtTime(1000, now, 0.015);
+      filterNode.Q.setTargetAtTime(0.7, now, 0.015);
+    } else if (t < 0) {
+      const amount = -t; // 0..1
+      const freq = 18000 * Math.pow(350 / 18000, amount);
+      filterNode.type = "lowpass";
+      filterNode.frequency.setTargetAtTime(freq, now, 0.015);
+      filterNode.Q.setTargetAtTime(1 + amount * 2, now, 0.015);
+    } else {
+      const amount = t; // 0..1
+      const freq = 40 * Math.pow(3600 / 40, amount);
+      filterNode.type = "highpass";
+      filterNode.frequency.setTargetAtTime(freq, now, 0.015);
+      filterNode.Q.setTargetAtTime(1 + amount * 2, now, 0.015);
+    }
   }
 
   // Codifica WAV 16-bit stereo PCM
@@ -413,7 +428,6 @@
       crushWetGain.gain.setTargetAtTime(v * 0.95, now, 0.02);
       crushDryGain.gain.setTargetAtTime(1 - v * 0.75, now, 0.02);
     } else if (fxName === "chop") {
-      // Da 4 Hz a 18 Hz, profondità fino a 0.5 su base 1.0 (oscilla tra 0.5 e 1.0, o quasi mute)
       chopLfo.frequency.setTargetAtTime(4 + v * 14, now, 0.02);
       chopLfoGain.gain.setTargetAtTime(v * 0.48, now, 0.015);
       chopGain.gain.setTargetAtTime(1 - v * 0.48, now, 0.015);
@@ -476,7 +490,7 @@
   function getPadPlayhead(key) {
     const voice = activeVoices[key];
     if (!voice || !audioCtx) return null;
-    const elapsed = Math.max(0, audioCtx.currentTime - voice.startedAt);
+    const elapsed = Math.max(0, (audioCtx.currentTime - voice.startedAt) * voice.playbackRate);
     const span = Math.max(0.02, voice.end - voice.start);
     if (voice.loop) {
       return voice.start + (elapsed % span);
@@ -490,6 +504,26 @@
     if (!voice || !audioCtx) return;
     const now = audioCtx.currentTime;
     voice.gainNode.gain.setTargetAtTime(volume, now, 0.015);
+  }
+
+  function setPadPitch(key, semitones) {
+    const voice = activeVoices[key];
+    if (!voice || !audioCtx) return;
+    const rate = Math.pow(2, (semitones || 0) / 12);
+    voice.playbackRate = rate;
+    voice.source.playbackRate.setTargetAtTime(rate, audioCtx.currentTime, 0.015);
+  }
+
+  function setPadPan(key, pan) {
+    const voice = activeVoices[key];
+    if (!voice || !voice.panner || !audioCtx) return;
+    voice.panner.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan || 0)), audioCtx.currentTime, 0.015);
+  }
+
+  function setPadTone(key, tone) {
+    const voice = activeVoices[key];
+    if (!voice || !voice.toneFilter || !audioCtx) return;
+    applyToneToFilter(voice.toneFilter, tone, audioCtx.currentTime);
   }
 
   function playMetronomeClick(isAccent = false) {
@@ -512,22 +546,29 @@
     osc.stop(now + 0.05);
   }
 
-  function stopPad(key) {
+  function stopPad(key, releaseSec = 0.015) {
     const voice = activeVoices[key];
     if (!voice) return;
+    const rel = Math.max(0.01, releaseSec);
     try {
       const now = audioCtx.currentTime;
       voice.gainNode.gain.cancelScheduledValues(now);
       voice.gainNode.gain.setValueAtTime(voice.gainNode.gain.value, now);
-      voice.gainNode.gain.linearRampToValueAtTime(0, now + 0.015);
-      voice.source.stop(now + 0.02);
+      voice.gainNode.gain.linearRampToValueAtTime(0, now + rel);
+      voice.source.stop(now + rel + 0.01);
     } catch {}
+    const cb = voice.onEnded;
     delete activeVoices[key];
+    if (cb) cb();
+  }
+
+  function releasePad(key, releaseSec = 0.05) {
+    stopPad(key, releaseSec);
   }
 
   function stopAll() {
     Object.keys(activeVoices).forEach((key) => {
-      stopPad(key);
+      stopPad(key, 0.015);
     });
   }
 
@@ -535,10 +576,20 @@
     if (!item || !item.wavDataUrl) return false;
     ensureContext();
 
+    // Se il pad è già in loop, toccarlo di nuovo lo ferma
     if (item.loop && activeVoices[key]) {
-      stopPad(key);
-      if (onEnded) onEnded();
+      stopPad(key, 0.02);
       return false;
+    }
+
+    // Choke Group: ferma eventuali altri pad attivi nello stesso gruppo (1 o 2)
+    const chokeGroup = item.choke && item.choke !== "off" ? String(item.choke) : null;
+    if (chokeGroup) {
+      Object.keys(activeVoices).forEach((otherKey) => {
+        if (otherKey !== key && activeVoices[otherKey]?.choke === chokeGroup) {
+          stopPad(otherKey, 0.012);
+        }
+      });
     }
 
     const buffer = await getAudioBuffer(key, item.wavDataUrl, Boolean(item.reverse));
@@ -546,21 +597,54 @@
     const end = Math.max(start + 0.02, Math.min(item.end ?? buffer.duration, buffer.duration));
     const duration = end - start;
 
+    const pitchSemitones = typeof item.pitch === "number" ? item.pitch : 0;
+    const playbackRate = Math.pow(2, pitchSemitones / 12);
+
     const source = audioCtx.createBufferSource();
     source.buffer = buffer;
+    source.playbackRate.setValueAtTime(playbackRate, audioCtx.currentTime);
     source.loop = Boolean(item.loop);
     if (item.loop) {
       source.loopStart = start;
       source.loopEnd = end;
     }
 
+    // Tone Filter
+    const toneFilter = audioCtx.createBiquadFilter();
+    const now = audioCtx.currentTime;
+    applyToneToFilter(toneFilter, typeof item.tone === "number" ? item.tone : 0, now);
+
+    // Stereo Panner
+    let panner = null;
+    if (typeof audioCtx.createStereoPanner === "function") {
+      panner = audioCtx.createStereoPanner();
+      panner.pan.setValueAtTime(typeof item.pan === "number" ? item.pan : 0, now);
+    }
+
+    // Volume + Attack/Release Envelope
     const gainNode = audioCtx.createGain();
     const targetVol = typeof item.volume === "number" ? item.volume : 1;
-    const now = audioCtx.currentTime;
-    gainNode.gain.setValueAtTime(0, now);
-    gainNode.gain.linearRampToValueAtTime(targetVol, now + 0.005);
+    const attackSec = Math.max(0.005, typeof item.attack === "number" ? item.attack : 0.005);
+    const releaseSec = Math.max(0.01, typeof item.release === "number" ? item.release : 0.03);
 
-    source.connect(gainNode);
+    gainNode.gain.setValueAtTime(0, now);
+    gainNode.gain.linearRampToValueAtTime(targetVol, now + attackSec);
+
+    // Se non è in loop, applichiamo una leggera rampa di release alla fine del taglio per evitare click
+    if (!item.loop) {
+      const realDuration = duration / playbackRate;
+      const fadeOutStart = Math.max(now + attackSec, now + realDuration - Math.min(releaseSec, realDuration * 0.45));
+      gainNode.gain.setValueAtTime(targetVol, fadeOutStart);
+      gainNode.gain.linearRampToValueAtTime(0, now + realDuration);
+    }
+
+    source.connect(toneFilter);
+    if (panner) {
+      toneFilter.connect(panner);
+      panner.connect(gainNode);
+    } else {
+      toneFilter.connect(gainNode);
+    }
     gainNode.connect(masterGain);
 
     if (item.loop) {
@@ -572,17 +656,22 @@
     activeVoices[key] = {
       source,
       gainNode,
+      toneFilter,
+      panner,
       startedAt: now,
       start,
       end,
+      playbackRate,
       loop: Boolean(item.loop),
+      choke: chokeGroup,
+      onEnded,
     };
 
     source.onended = () => {
       if (activeVoices[key]?.source === source) {
         delete activeVoices[key];
+        if (onEnded) onEnded();
       }
-      if (onEnded) onEnded();
     };
 
     return true;
@@ -597,11 +686,15 @@
     isPlaying,
     getPadPlayhead,
     setPadVolume,
+    setPadPitch,
+    setPadPan,
+    setPadTone,
     setPerformFx,
     resetAllFx,
     playMetronomeClick,
     playPad,
     stopPad,
+    releasePad,
     stopAll,
     startMasterRecording,
     stopMasterRecording,
