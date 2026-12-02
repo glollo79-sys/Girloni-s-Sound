@@ -56,9 +56,21 @@
   let recRightChunks = [];
   let recLength = 0;
 
-  const decodedCache = {};
+  // Cache condivisa per contenuto (evita di decodificare 8 volte lo stesso brano lungo)
+  const decodedCache = new Map();
   const activeVoices = {};
   const allLiveVoices = new Set();
+
+  // Contatori anti-race condition per file lunghi
+  let stopAllEpoch = 0;
+  const playRequestId = {};
+
+  function getBufferCacheKey(wavDataUrl, reversed) {
+    const len = wavDataUrl.length;
+    const head = wavDataUrl.slice(0, 64);
+    const tail = wavDataUrl.slice(-64);
+    return `${len}_${head}_${tail}_${reversed ? "rev" : "fwd"}`;
+  }
 
   function makeDistortionCurve(amount = 60) {
     const k = typeof amount === "number" ? amount : 60;
@@ -105,19 +117,16 @@
       masterGain = audioCtx.createGain();
       masterGain.gain.setValueAtTime(0.9, now);
 
-      // 1. Lowpass Filter
       lowpassFilter = audioCtx.createBiquadFilter();
       lowpassFilter.type = "lowpass";
       lowpassFilter.frequency.setValueAtTime(20000, now);
       lowpassFilter.Q.setValueAtTime(1.2, now);
 
-      // 2. Highpass Filter
       highpassFilter = audioCtx.createBiquadFilter();
       highpassFilter.type = "highpass";
       highpassFilter.frequency.setValueAtTime(20, now);
       highpassFilter.Q.setValueAtTime(1.2, now);
 
-      // 3. Drive / Distortion
       driveDryGain = audioCtx.createGain();
       driveDryGain.gain.setValueAtTime(1, now);
       driveWetGain = audioCtx.createGain();
@@ -128,7 +137,6 @@
       driveMixNode = audioCtx.createGain();
       driveMixNode.gain.setValueAtTime(1, now);
 
-      // 4. Crush (Lo-Fi Bitcrusher)
       crushDryGain = audioCtx.createGain();
       crushDryGain.gain.setValueAtTime(1, now);
       crushWetGain = audioCtx.createGain();
@@ -142,7 +150,6 @@
       crushMixNode = audioCtx.createGain();
       crushMixNode.gain.setValueAtTime(1, now);
 
-      // 5. Flange
       flangeDryGain = audioCtx.createGain();
       flangeDryGain.gain.setValueAtTime(1, now);
       flangeWetGain = audioCtx.createGain();
@@ -162,7 +169,6 @@
       flangeMixNode = audioCtx.createGain();
       flangeMixNode.gain.setValueAtTime(1, now);
 
-      // 6. Chop (Tremolo / Stutter)
       chopGain = audioCtx.createGain();
       chopGain.gain.setValueAtTime(1, now);
       chopLfo = audioCtx.createOscillator();
@@ -174,7 +180,6 @@
       chopLfoGain.connect(chopGain.gain);
       chopLfo.start(now);
 
-      // 7. Delay
       delayDryGain = audioCtx.createGain();
       delayDryGain.gain.setValueAtTime(1, now);
       delayNode = audioCtx.createDelay(1.0);
@@ -186,7 +191,6 @@
       delayMixNode = audioCtx.createGain();
       delayMixNode.gain.setValueAtTime(1, now);
 
-      // 8. Reverb
       reverbDryGain = audioCtx.createGain();
       reverbDryGain.gain.setValueAtTime(1, now);
       reverbWetGain = audioCtx.createGain();
@@ -194,7 +198,6 @@
       reverbConvolver = audioCtx.createConvolver();
       reverbConvolver.buffer = createReverbImpulse(audioCtx, 2.2, 2.6);
 
-      // Limiter finale anti-distorsione
       limiter = audioCtx.createDynamicsCompressor();
       limiter.threshold.setValueAtTime(-3, now);
       limiter.knee.setValueAtTime(0, now);
@@ -202,13 +205,11 @@
       limiter.attack.setValueAtTime(0.003, now);
       limiter.release.setValueAtTime(0.15, now);
 
-      // Analyser per VU Meter reale
       analyser = audioCtx.createAnalyser();
       analyser.fftSize = 256;
       analyser.smoothingTimeConstant = 0.75;
       analyserData = new Uint8Array(analyser.fftSize);
 
-      // Catena Master Bus
       masterGain.connect(lowpassFilter);
       lowpassFilter.connect(highpassFilter);
 
@@ -281,7 +282,6 @@
     }
   }
 
-  // Codifica WAV 16-bit stereo PCM
   function encodeWavBlob(leftChunks, rightChunks, totalLength, sampleRate) {
     const mergeChannel = (chunks, len) => {
       const result = new Float32Array(len);
@@ -476,20 +476,19 @@
 
   async function getAudioBuffer(key, wavDataUrl, reversed = false) {
     ensureContext();
-    const cacheKey = `${key}_${reversed ? "rev" : "fwd"}`;
-    if (decodedCache[cacheKey]) return decodedCache[cacheKey];
+    const cacheKey = getBufferCacheKey(wavDataUrl, reversed);
+    if (decodedCache.has(cacheKey)) return decodedCache.get(cacheKey);
 
     const res = await fetch(wavDataUrl);
     const arrBuf = await res.arrayBuffer();
     const baseBuf = await audioCtx.decodeAudioData(arrBuf);
     const finalBuf = reversed ? createReversedBuffer(baseBuf) : baseBuf;
-    decodedCache[cacheKey] = finalBuf;
+    decodedCache.set(cacheKey, finalBuf);
     return finalBuf;
   }
 
-  function clearCache(key) {
-    delete decodedCache[`${key}_fwd`];
-    delete decodedCache[`${key}_rev`];
+  function clearCache() {
+    // Mantenuto per compatibilità; la cache per contenuto non ha bisogno di svuotamenti per-key
   }
 
   function isPlaying(key) {
@@ -569,6 +568,7 @@
   }
 
   function stopPad(key, releaseSec = 0.015) {
+    playRequestId[key] = (playRequestId[key] || 0) + 1;
     const voice = activeVoices[key];
     if (!voice) return;
     delete activeVoices[key];
@@ -581,10 +581,10 @@
   }
 
   function stopAll() {
+    stopAllEpoch++;
     Object.keys(activeVoices).forEach((key) => {
       stopPad(key, 0.015);
     });
-    // Sicurezza extra: ferma qualsiasi voce residua
     Array.from(allLiveVoices).forEach((voice) => {
       stopVoiceObject(voice, 0.015);
     });
@@ -595,9 +595,6 @@
     if (!item || !item.wavDataUrl) return false;
     ensureContext();
 
-    // Se il pad è già in riproduzione:
-    // - con LOOP attivo fa toggle (si ferma)
-    // - con LOOP spento ferma la copia precedente prima di ripartire (zero voci orfane)
     if (activeVoices[key]) {
       if (item.loop) {
         stopPad(key, 0.02);
@@ -605,6 +602,17 @@
       } else {
         stopPad(key, 0.01);
       }
+    }
+
+    const myEpoch = stopAllEpoch;
+    const myReq = (playRequestId[key] || 0) + 1;
+    playRequestId[key] = myReq;
+
+    const buffer = await getAudioBuffer(key, item.wavDataUrl, Boolean(item.reverse));
+
+    // Se nel frattempo è stato premuto STOP ALL o un altro clic su questo pad, annulla!
+    if (myEpoch !== stopAllEpoch || playRequestId[key] !== myReq) {
+      return false;
     }
 
     const chokeGroup = item.choke && item.choke !== "off" ? String(item.choke) : null;
@@ -616,7 +624,6 @@
       });
     }
 
-    const buffer = await getAudioBuffer(key, item.wavDataUrl, Boolean(item.reverse));
     const start = Math.max(0, Math.min(item.start ?? 0, buffer.duration));
     const end = Math.max(start + 0.02, Math.min(item.end ?? buffer.duration, buffer.duration));
     const duration = end - start;
