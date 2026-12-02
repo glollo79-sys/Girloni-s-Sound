@@ -15,6 +15,7 @@ let activeBank = "A";
 let activeTab = "sample";
 let selectedKey = null;
 let currentSelectedBuffer = null;
+let currentProjectName = "Nuovo Progetto";
 
 let padsData = {};
 let seqState = { bpm: 120, bars: 2, events: [] };
@@ -24,6 +25,7 @@ let isSeqRecording = false;
 let isMetroOn = false;
 let isFxHold = false;
 let isSelectMode = false;
+let isOverwriteMode = false;
 let seqLoopStartTime = 0;
 let seqTimer = null;
 let lastTriggeredStep = -1;
@@ -36,69 +38,123 @@ let masterRecStartMs = 0;
 let isResamplingToPad = false;
 let resampleTargetKey = null;
 
+// Debounce per salvataggio su IndexedDB (evita scritture continue durante il trascinamento)
+let savePadsTimer = null;
+let saveSeqTimer = null;
+
+function scheduleSavePads(delayMs = 300) {
+  if (savePadsTimer) clearTimeout(savePadsTimer);
+  savePadsTimer = setTimeout(() => {
+    savePadsTimer = null;
+    window.GirloniStorage.savePads(padsData);
+  }, delayMs);
+}
+
+async function flushSavePads() {
+  if (savePadsTimer) {
+    clearTimeout(savePadsTimer);
+    savePadsTimer = null;
+  }
+  await window.GirloniStorage.savePads(padsData);
+}
+
+function scheduleSaveSeq(delayMs = 300) {
+  if (saveSeqTimer) clearTimeout(saveSeqTimer);
+  saveSeqTimer = setTimeout(() => {
+    saveSeqTimer = null;
+    window.GirloniStorage.saveSeq(seqState);
+  }, delayMs);
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+function sanitizeFileName(name) {
+  return (name || "progetto")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\-_]+/gi, "-")
+    .replace(/^-+|-+$/g, "") || "progetto";
+}
+
+// DOM REFERENCES
+const projectBadgeEl = document.getElementById("projectBadge");
+const newProjectBtnEl = document.getElementById("newProjectBtn");
+const exportKitBtnEl = document.getElementById("exportKitBtn");
+const importKitBtnEl = document.getElementById("importKitBtn");
+const kitFileInputEl = document.getElementById("kitFileInput");
+const recOutBtnEl = document.getElementById("recOutBtn");
+const stopAllBtnEl = document.getElementById("stopAllBtn");
+const helpBtnEl = document.getElementById("helpBtn");
+const helpModalEl = document.getElementById("helpModal");
+const closeHelpBtnEl = document.getElementById("closeHelpBtn");
+
 const padsPanelEl = document.getElementById("padsPanel");
 const selectModeBtnEl = document.getElementById("selectModeBtn");
-const selectBannerEl = document.getElementById("selectBanner");
+const overwriteModeBtnEl = document.getElementById("overwriteModeBtn");
+const modeBannerEl = document.getElementById("modeBanner");
 const padGridEl = document.getElementById("padGrid");
 const bankBadgeEl = document.getElementById("bankBadge");
+const vuMeterEl = document.getElementById("vuMeter");
+const vuPadNameEl = document.getElementById("vuPadName");
+const topBpmValEl = document.getElementById("topBpmVal");
+
 const padNameInputEl = document.getElementById("padNameInput");
 const padDurationLabelEl = document.getElementById("padDurationLabel");
 const startRangeEl = document.getElementById("startRange");
 const endRangeEl = document.getElementById("endRange");
 const startValEl = document.getElementById("startVal");
 const endValEl = document.getElementById("endVal");
-
 const chop4BtnEl = document.getElementById("chop4Btn");
 const chop8BtnEl = document.getElementById("chop8Btn");
 const resampleBtnEl = document.getElementById("resampleBtn");
+const waveCanvasEl = document.getElementById("waveCanvas");
+const importBtnEl = document.getElementById("importBtn");
+const clearBtnEl = document.getElementById("clearBtn");
+const fileInputEl = document.getElementById("fileInput");
 
+// PAD CTRL
 const volValEl = document.getElementById("volVal");
 const volFaderTrackEl = document.getElementById("volFaderTrack");
 const volFaderFillEl = document.getElementById("volFaderFill");
 const volFaderThumbEl = document.getElementById("volFaderThumb");
+const resetVolBtnEl = document.getElementById("resetVolBtn");
 
 const pitchValEl = document.getElementById("pitchVal");
 const pitchFaderTrackEl = document.getElementById("pitchFaderTrack");
 const pitchFaderFillEl = document.getElementById("pitchFaderFill");
 const pitchFaderThumbEl = document.getElementById("pitchFaderThumb");
+const resetPitchBtnEl = document.getElementById("resetPitchBtn");
 
 const panValEl = document.getElementById("panVal");
 const panFaderTrackEl = document.getElementById("panFaderTrack");
 const panFaderFillEl = document.getElementById("panFaderFill");
 const panFaderThumbEl = document.getElementById("panFaderThumb");
+const resetPanBtnEl = document.getElementById("resetPanBtn");
 
 const toneValEl = document.getElementById("toneVal");
 const toneFaderTrackEl = document.getElementById("toneFaderTrack");
 const toneFaderFillEl = document.getElementById("toneFaderFill");
 const toneFaderThumbEl = document.getElementById("toneFaderThumb");
+const resetToneBtnEl = document.getElementById("resetToneBtn");
 
 const atkRangeEl = document.getElementById("atkRange");
 const relRangeEl = document.getElementById("relRange");
 const atkValEl = document.getElementById("atkVal");
 const relValEl = document.getElementById("relVal");
-const chokeButtonsEl = document.getElementById("chokeButtons");
-const oneShotBtnEl = document.getElementById("oneShotBtn");
+const resetAtkBtnEl = document.getElementById("resetAtkBtn");
+const resetRelBtnEl = document.getElementById("resetRelBtn");
 
-const waveCanvasEl = document.getElementById("waveCanvas");
-const importBtnEl = document.getElementById("importBtn");
-const clearBtnEl = document.getElementById("clearBtn");
+const chokeButtonsEl = document.getElementById("chokeButtons");
 const loopBtnEl = document.getElementById("loopBtn");
 const revBtnEl = document.getElementById("revBtn");
-const fileInputEl = document.getElementById("fileInput");
-
-const exportKitBtnEl = document.getElementById("exportKitBtn");
-const importKitBtnEl = document.getElementById("importKitBtn");
-const kitFileInputEl = document.getElementById("kitFileInput");
-const recOutBtnEl = document.getElementById("recOutBtn");
-
-const vuMeterEl = document.getElementById("vuMeter");
-const vuPadNameEl = document.getElementById("vuPadName");
-const topBpmValEl = document.getElementById("topBpmVal");
-
-const stopAllBtnEl = document.getElementById("stopAllBtn");
-const helpBtnEl = document.getElementById("helpBtn");
-const helpModalEl = document.getElementById("helpModal");
-const closeHelpBtnEl = document.getElementById("closeHelpBtn");
+const oneShotBtnEl = document.getElementById("oneShotBtn");
 
 const sampleSectionEl = document.getElementById("sampleSection");
 const sequenceSectionEl = document.getElementById("sequenceSection");
@@ -118,6 +174,12 @@ const seqEventsLabelEl = document.getElementById("seqEventsLabel");
 
 const holdFxBtnEl = document.getElementById("holdFxBtn");
 const resetFxBtnEl = document.getElementById("resetFxBtn");
+
+function updateProjectBadge() {
+  if (projectBadgeEl) {
+    projectBadgeEl.textContent = currentProjectName;
+  }
+}
 
 // VU METER INIT & LOOP
 const vuSegEls = [];
@@ -147,15 +209,66 @@ function initVuMeter() {
   requestAnimationFrame(updateVu);
 }
 
-// Aggiorna la classe .selected senza distruggere i pulsanti durante il tocco
 function updateSelectedPadHighlight() {
   padGridEl.querySelectorAll(".pad").forEach((el) => {
     el.classList.toggle("selected", el.dataset.padKey === selectedKey);
   });
 }
 
-// AUTO-CHOP (4 o 8 fette uguali su pad vuoti con Choke 1)
-async function performAutoChop(numSlices) {
+// STADIO ZERO: NUOVO PROGETTO (Factory Kit su Bank A, B/C/D vuoti, FX & Seq azzerati)
+async function resetToFactoryZero({ askConfirm = true } = {}) {
+  if (askConfirm) {
+    const ok = confirm(
+      "Vuoi riportare tutta la console allo stadio zero?\n\nVerranno caricati i 16 suoni di fabbrica sul BANK A, svuotati B/C/D, azzerati gli effetti e il sequencer."
+    );
+    if (!ok) return;
+  }
+
+  window.GirloniAudio.stopAll();
+  stopSequencer();
+  stopPlayheadLoop();
+  resetAllFxUi();
+  isFxHold = false;
+  if (holdFxBtnEl) {
+    holdFxBtnEl.textContent = "HOLD: OFF";
+    holdFxBtnEl.classList.remove("is-on-violet");
+  }
+  isSelectMode = false;
+  isOverwriteMode = false;
+  updatePadModesUi();
+
+  newProjectBtnEl.disabled = true;
+  newProjectBtnEl.textContent = "CARICO...";
+
+  try {
+    window.GirloniAudio.clearCache();
+    padsData = await window.GirloniFactoryKit.generateFactoryBankA();
+    seqState = { bpm: 120, bars: 2, events: [] };
+    currentProjectName = "Nuovo Progetto";
+    activeBank = "A";
+    bankBadgeEl.textContent = "BANK A";
+    document.querySelectorAll(".bank-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.bank === "A");
+    });
+
+    await flushSavePads();
+    await window.GirloniStorage.saveSeq(seqState);
+
+    selectedKey = "A1";
+    updateProjectBadge();
+    updateSeqUi();
+    await syncEditor();
+    renderGrid();
+  } finally {
+    newProjectBtnEl.disabled = false;
+    newProjectBtnEl.textContent = "↺ NUOVO";
+  }
+}
+
+newProjectBtnEl.addEventListener("click", () => resetToFactoryZero({ askConfirm: true }));
+
+// AUTO-CHOP LEGGERO (ritaglia fisicamente solo i secondi della fetta in un mini-WAV)
+async function performAutoChop(numSlices, btnEl) {
   if (!selectedKey || !padsData[selectedKey] || !currentSelectedBuffer) {
     alert("Seleziona prima un pad con un sample carico da tagliare.");
     return;
@@ -182,53 +295,66 @@ async function performAutoChop(numSlices) {
     return;
   }
 
-  const actualSlices = Math.min(numSlices, emptyKeys.length);
-  const sliceLen = span / numSlices;
-  const baseName = (srcItem.name || selectedKey).slice(0, 12);
+  const origLabel = btnEl.textContent;
+  btnEl.textContent = "TAGLIO...";
+  btnEl.disabled = true;
 
-  for (let idx = 0; idx < actualSlices; idx++) {
-    const targetKey = emptyKeys[idx];
-    const sStart = start + idx * sliceLen;
-    const sEnd = sStart + sliceLen;
+  try {
+    const actualSlices = Math.min(numSlices, emptyKeys.length);
+    const sliceLen = span / numSlices;
+    const baseName = (srcItem.name || selectedKey).slice(0, 12);
 
-    padsData[targetKey] = {
-      wavDataUrl: srcItem.wavDataUrl,
-      name: `${baseName}-${idx + 1}`,
-      start: sStart,
-      end: sEnd,
-      volume: typeof srcItem.volume === "number" ? srcItem.volume : 1,
-      pitch: typeof srcItem.pitch === "number" ? srcItem.pitch : 0,
-      pan: 0,
-      tone: typeof srcItem.tone === "number" ? srcItem.tone : 0,
-      attack: 0.008,
-      release: 0.03,
-      choke: "1",
-      oneShot: true,
-      loop: false,
-      reverse: Boolean(srcItem.reverse),
-    };
-  }
+    for (let idx = 0; idx < actualSlices; idx++) {
+      const targetKey = emptyKeys[idx];
+      const sStart = start + idx * sliceLen;
+      const sEnd = sStart + sliceLen;
 
-  await window.GirloniStorage.savePads(padsData);
-  renderGrid();
+      // Ritaglio fisico leggero
+      const sliceBlob = window.GirloniAudio.audioBufferToWavBlob(currentSelectedBuffer, sStart, sEnd);
+      const sliceDataUrl = await blobToDataUrl(sliceBlob);
 
-  if (actualSlices < numSlices) {
-    alert(`Creati ${actualSlices} tagli (spazio esaurito nel BANK ${activeBank}). Tutti impostati su CHOKE 1.`);
+      padsData[targetKey] = {
+        wavDataUrl: sliceDataUrl,
+        name: `${baseName}-${idx + 1}`,
+        start: 0,
+        end: sliceLen,
+        volume: typeof srcItem.volume === "number" ? srcItem.volume : 1,
+        pitch: typeof srcItem.pitch === "number" ? srcItem.pitch : 0,
+        pan: 0,
+        tone: typeof srcItem.tone === "number" ? srcItem.tone : 0,
+        attack: 0.008,
+        release: 0.03,
+        choke: "1",
+        oneShot: true,
+        loop: false,
+        reverse: false,
+      };
+    }
+
+    await flushSavePads();
+    renderGrid();
+
+    if (actualSlices < numSlices) {
+      alert(`Creati ${actualSlices} tagli (spazio esaurito nel BANK ${activeBank}). Tutti impostati su CHOKE 1.`);
+    }
+  } finally {
+    btnEl.textContent = origLabel;
+    btnEl.disabled = false;
   }
 }
 
-chop4BtnEl.addEventListener("click", () => performAutoChop(4));
-chop8BtnEl.addEventListener("click", () => performAutoChop(8));
+chop4BtnEl.addEventListener("click", () => performAutoChop(4, chop4BtnEl));
+chop8BtnEl.addEventListener("click", () => performAutoChop(8, chop8BtnEl));
 
 // RESAMPLE INTERNO (Master Bus -> Pad selezionato)
-resampleBtnEl.addEventListener("click", () => {
+resampleBtnEl.addEventListener("click", async () => {
   if (!isResamplingToPad) {
     if (!selectedKey) {
       alert("Seleziona prima un pad su cui salvare il Resample.");
       return;
     }
     if (window.GirloniAudio.isMasterRecording()) {
-      alert("Ferma prima la registrazione REC OUT in alto.");
+      alert("Ferma prima la registrazione REC BRANO in alto.");
       return;
     }
 
@@ -247,16 +373,13 @@ resampleBtnEl.addEventListener("click", () => {
     resampleTargetKey = null;
 
     if (wavBlob && target) {
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        await assignAudioDataUrl(target, reader.result, `RES-${target}`);
-      };
-      reader.readAsDataURL(wavBlob);
+      const dataUrl = await blobToDataUrl(wavBlob);
+      await assignAudioDataUrl(target, dataUrl, `RES-${target}`);
     }
   }
 });
 
-// MASTER OUTPUT RECORDING (.WAV)
+// ESPORTA BRANO LIVE (.WAV)
 function formatRecTime(ms) {
   const totalSec = Math.floor(ms / 1000);
   const mins = Math.floor(totalSec / 60);
@@ -284,7 +407,7 @@ recOutBtnEl.addEventListener("click", () => {
       masterRecTimer = null;
     }
     recOutBtnEl.classList.remove("is-recording");
-    recOutBtnEl.textContent = "● REC OUT";
+    recOutBtnEl.textContent = "● REC BRANO";
 
     const wavBlob = window.GirloniAudio.stopMasterRecording();
     if (wavBlob) {
@@ -292,8 +415,9 @@ recOutBtnEl.addEventListener("click", () => {
       const a = document.createElement("a");
       const now = new Date();
       const stamp = `${now.toISOString().slice(0, 10)}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}`;
+      const baseSlug = sanitizeFileName(currentProjectName);
       a.href = url;
-      a.download = `girlonis-sound-jam-${stamp}.wav`;
+      a.download = `${baseSlug}-${stamp}.wav`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -302,11 +426,18 @@ recOutBtnEl.addEventListener("click", () => {
   }
 });
 
-// EXPORT / IMPORT KIT (.JSON)
+// SALVA / CARICA PROGETTO (.JSON)
 exportKitBtnEl.addEventListener("click", () => {
+  const entered = prompt("Nome del progetto da salvare:", currentProjectName);
+  if (entered === null) return; // Annullato
+  const cleanTitle = entered.trim() || "Nuovo Progetto";
+  currentProjectName = cleanTitle;
+  updateProjectBadge();
+
   const payload = {
     app: "GIRLONI'S SOUND",
-    version: 2,
+    version: 3,
+    projectName: currentProjectName,
     exportedAt: new Date().toISOString(),
     pads: padsData,
     seq: seqState,
@@ -314,9 +445,8 @@ exportKitBtnEl.addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  const stamp = new Date().toISOString().slice(0, 10);
   a.href = url;
-  a.download = `girlonis-sound-kit-${stamp}.json`;
+  a.download = `${sanitizeFileName(currentProjectName)}.json`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -335,13 +465,15 @@ kitFileInputEl.addEventListener("change", (e) => {
     try {
       const parsed = JSON.parse(reader.result);
       if (!parsed || typeof parsed.pads !== "object") {
-        alert("File kit non valido.");
+        alert("File progetto non valido.");
         return;
       }
 
       window.GirloniAudio.stopAll();
       stopSequencer();
       stopPlayheadLoop();
+      resetAllFxUi();
+      window.GirloniAudio.clearCache();
 
       padsData = parsed.pads || {};
       seqState =
@@ -353,36 +485,63 @@ kitFileInputEl.addEventListener("change", (e) => {
             }
           : { bpm: 120, bars: 2, events: [] };
 
-      await window.GirloniStorage.savePads(padsData);
+      currentProjectName =
+        parsed.projectName || file.name.replace(/\.json$/i, "") || "Progetto Caricato";
+
+      await flushSavePads();
       await window.GirloniStorage.saveSeq(seqState);
 
-      selectedKey = Object.keys(padsData)[0] || null;
+      selectedKey = Object.keys(padsData)[0] || "A1";
+      updateProjectBadge();
       updateSeqUi();
       await syncEditor();
       renderGrid();
-      alert("Kit caricato correttamente!");
+      alert(`Progetto "${currentProjectName}" caricato!`);
     } catch (err) {
-      alert("Errore durante il caricamento del file kit.");
+      alert("Errore durante il caricamento del progetto.");
     }
   };
   reader.readAsText(file);
   kitFileInputEl.value = "";
 });
 
-// SELECT MODE TOGGLE
-function updateSelectModeUi() {
+// MODALITÀ PAD: SELECT / MIC OVERWRITE (mutuamente esclusive)
+function updatePadModesUi() {
   selectModeBtnEl.textContent = `SELECT: ${isSelectMode ? "ON" : "OFF"}`;
   selectModeBtnEl.classList.toggle("is-on-amber", isSelectMode);
+
+  overwriteModeBtnEl.textContent = `MIC OVERWRITE: ${isOverwriteMode ? "ON" : "OFF"}`;
+  overwriteModeBtnEl.classList.toggle("is-on-red", isOverwriteMode);
+
   padsPanelEl.classList.toggle("select-mode-active", isSelectMode);
-  selectBannerEl.style.display = isSelectMode ? "block" : "none";
+  padsPanelEl.classList.toggle("overwrite-mode-active", isOverwriteMode);
+
+  if (isSelectMode) {
+    modeBannerEl.style.display = "block";
+    modeBannerEl.className = "mode-banner amber";
+    modeBannerEl.textContent = "MODALITÀ SELECT — Clicca un pad per modificarlo in silenzio";
+  } else if (isOverwriteMode) {
+    modeBannerEl.style.display = "block";
+    modeBannerEl.className = "mode-banner red";
+    modeBannerEl.textContent = "MIC OVERWRITE ATTIVO — Tieni premuto qualsiasi pad per riregistrarlo";
+  } else {
+    modeBannerEl.style.display = "none";
+  }
 }
 
 selectModeBtnEl.addEventListener("click", () => {
   isSelectMode = !isSelectMode;
-  updateSelectModeUi();
+  if (isSelectMode) isOverwriteMode = false;
+  updatePadModesUi();
 });
 
-// RENAME PAD FROM EDITOR HEADER
+overwriteModeBtnEl.addEventListener("click", () => {
+  isOverwriteMode = !isOverwriteMode;
+  if (isOverwriteMode) isSelectMode = false;
+  updatePadModesUi();
+});
+
+// RENAME PAD
 async function commitPadRename() {
   if (!selectedKey || !padsData[selectedKey]) return;
   const trimmed = padNameInputEl.value.trim().slice(0, 16);
@@ -390,15 +549,13 @@ async function commitPadRename() {
   padsData[selectedKey].name = finalName;
   padNameInputEl.value = finalName;
   vuPadNameEl.textContent = finalName;
-  await window.GirloniStorage.savePads(padsData);
+  await flushSavePads();
   renderGrid();
 }
 
 padNameInputEl.addEventListener("blur", commitPadRename);
 padNameInputEl.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") {
-    padNameInputEl.blur();
-  }
+  if (e.key === "Enter") padNameInputEl.blur();
 });
 
 // VISUAL HELPERS FOR PAD CTRL FADERS
@@ -481,100 +638,131 @@ function bindVerticalFader(trackEl, { onChange, onRelease, onDoubleClick }) {
   }
 }
 
+// RESET HELPERS FOR PAD CTRL
+async function resetSelectedVol() {
+  if (!selectedKey || !padsData[selectedKey]) return;
+  padsData[selectedKey].volume = 1;
+  setVolFaderVisual(1);
+  window.GirloniAudio.setPadVolume(selectedKey, 1);
+  await flushSavePads();
+}
+
+async function resetSelectedPitch() {
+  if (!selectedKey || !padsData[selectedKey]) return;
+  padsData[selectedKey].pitch = 0;
+  setPitchFaderVisual(0);
+  window.GirloniAudio.setPadPitch(selectedKey, 0);
+  await flushSavePads();
+}
+
+async function resetSelectedPan() {
+  if (!selectedKey || !padsData[selectedKey]) return;
+  padsData[selectedKey].pan = 0;
+  setPanFaderVisual(0);
+  window.GirloniAudio.setPadPan(selectedKey, 0);
+  await flushSavePads();
+}
+
+async function resetSelectedTone() {
+  if (!selectedKey || !padsData[selectedKey]) return;
+  padsData[selectedKey].tone = 0;
+  setToneFaderVisual(0);
+  window.GirloniAudio.setPadTone(selectedKey, 0);
+  await flushSavePads();
+}
+
+resetVolBtnEl.addEventListener("click", resetSelectedVol);
+resetPitchBtnEl.addEventListener("click", resetSelectedPitch);
+resetPanBtnEl.addEventListener("click", resetSelectedPan);
+resetToneBtnEl.addEventListener("click", resetSelectedTone);
+
+// BIND PAD CTRL FADERS (salvataggio solo al rilascio per fluidità massima)
 bindVerticalFader(volFaderTrackEl, {
-  onChange: async (val) => {
+  onChange: (val) => {
     if (!selectedKey || !padsData[selectedKey]) return;
     const rounded = Math.round(val * 100) / 100;
     padsData[selectedKey].volume = rounded;
     setVolFaderVisual(rounded);
     window.GirloniAudio.setPadVolume(selectedKey, rounded);
-    await window.GirloniStorage.savePads(padsData);
   },
-  onDoubleClick: async () => {
-    if (!selectedKey || !padsData[selectedKey]) return;
-    padsData[selectedKey].volume = 1;
-    setVolFaderVisual(1);
-    window.GirloniAudio.setPadVolume(selectedKey, 1);
-    await window.GirloniStorage.savePads(padsData);
-  },
+  onRelease: () => scheduleSavePads(150),
+  onDoubleClick: resetSelectedVol,
 });
 
 bindVerticalFader(pitchFaderTrackEl, {
-  onChange: async (val) => {
+  onChange: (val) => {
     if (!selectedKey || !padsData[selectedKey]) return;
     const snapped = Math.round(val * 2) / 2;
     padsData[selectedKey].pitch = snapped;
     setPitchFaderVisual(snapped);
     window.GirloniAudio.setPadPitch(selectedKey, snapped);
-    await window.GirloniStorage.savePads(padsData);
   },
-  onDoubleClick: async () => {
-    if (!selectedKey || !padsData[selectedKey]) return;
-    padsData[selectedKey].pitch = 0;
-    setPitchFaderVisual(0);
-    window.GirloniAudio.setPadPitch(selectedKey, 0);
-    await window.GirloniStorage.savePads(padsData);
-  },
+  onRelease: () => scheduleSavePads(150),
+  onDoubleClick: resetSelectedPitch,
 });
 
 bindVerticalFader(panFaderTrackEl, {
-  onChange: async (val) => {
+  onChange: (val) => {
     if (!selectedKey || !padsData[selectedKey]) return;
     const rounded = Math.round(val * 100) / 100;
     padsData[selectedKey].pan = rounded;
     setPanFaderVisual(rounded);
     window.GirloniAudio.setPadPan(selectedKey, rounded);
-    await window.GirloniStorage.savePads(padsData);
   },
-  onDoubleClick: async () => {
-    if (!selectedKey || !padsData[selectedKey]) return;
-    padsData[selectedKey].pan = 0;
-    setPanFaderVisual(0);
-    window.GirloniAudio.setPadPan(selectedKey, 0);
-    await window.GirloniStorage.savePads(padsData);
-  },
+  onRelease: () => scheduleSavePads(150),
+  onDoubleClick: resetSelectedPan,
 });
 
 bindVerticalFader(toneFaderTrackEl, {
-  onChange: async (val) => {
+  onChange: (val) => {
     if (!selectedKey || !padsData[selectedKey]) return;
     const rounded = Math.round(val * 100) / 100;
     padsData[selectedKey].tone = rounded;
     setToneFaderVisual(rounded);
     window.GirloniAudio.setPadTone(selectedKey, rounded);
-    await window.GirloniStorage.savePads(padsData);
   },
-  onDoubleClick: async () => {
-    if (!selectedKey || !padsData[selectedKey]) return;
-    padsData[selectedKey].tone = 0;
-    setToneFaderVisual(0);
-    window.GirloniAudio.setPadTone(selectedKey, 0);
-    await window.GirloniStorage.savePads(padsData);
-  },
+  onRelease: () => scheduleSavePads(150),
+  onDoubleClick: resetSelectedTone,
 });
 
-atkRangeEl.addEventListener("input", async () => {
+// ATTACK & RELEASE + RESET
+atkRangeEl.addEventListener("input", () => {
   if (!selectedKey || !padsData[selectedKey]) return;
   const val = parseFloat(atkRangeEl.value);
   padsData[selectedKey].attack = val;
   atkValEl.textContent = `${Math.round(val * 1000)}ms`;
-  await window.GirloniStorage.savePads(padsData);
+  scheduleSavePads(250);
 });
 
-relRangeEl.addEventListener("input", async () => {
+relRangeEl.addEventListener("input", () => {
   if (!selectedKey || !padsData[selectedKey]) return;
   const val = parseFloat(relRangeEl.value);
   padsData[selectedKey].release = val;
   relValEl.textContent = `${Math.round(val * 1000)}ms`;
-  await window.GirloniStorage.savePads(padsData);
+  scheduleSavePads(250);
+});
+
+resetAtkBtnEl.addEventListener("click", async () => {
+  if (!selectedKey || !padsData[selectedKey]) return;
+  padsData[selectedKey].attack = 0.005;
+  atkRangeEl.value = 0.005;
+  atkValEl.textContent = "5ms";
+  await flushSavePads();
+});
+
+resetRelBtnEl.addEventListener("click", async () => {
+  if (!selectedKey || !padsData[selectedKey]) return;
+  padsData[selectedKey].release = 0.03;
+  relRangeEl.value = 0.03;
+  relValEl.textContent = "30ms";
+  await flushSavePads();
 });
 
 chokeButtonsEl.addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-choke]");
   if (!btn || !selectedKey || !padsData[selectedKey]) return;
-  const chokeVal = btn.dataset.choke;
-  padsData[selectedKey].choke = chokeVal;
-  await window.GirloniStorage.savePads(padsData);
+  padsData[selectedKey].choke = btn.dataset.choke;
+  await flushSavePads();
   updateToggleButtonsUi();
   renderGrid();
 });
@@ -583,7 +771,7 @@ oneShotBtnEl.addEventListener("click", async () => {
   if (!selectedKey || !padsData[selectedKey]) return;
   const current = padsData[selectedKey].oneShot !== false;
   padsData[selectedKey].oneShot = !current;
-  await window.GirloniStorage.savePads(padsData);
+  await flushSavePads();
   updateToggleButtonsUi();
 });
 
@@ -795,7 +983,7 @@ async function playSample(key, { recordToSeq = false } = {}) {
     const elapsed = (window.GirloniAudio.getCurrentTime() - seqLoopStartTime) % loopDur;
     const step = Math.floor(elapsed / stepDur) % totalSteps;
     seqState.events.push({ step, key });
-    await window.GirloniStorage.saveSeq(seqState);
+    scheduleSaveSeq(250);
     updateSeqUi();
   }
 }
@@ -821,7 +1009,7 @@ async function assignAudioDataUrl(key, dataUrl, customName = null) {
     loop: false,
     reverse: false,
   };
-  await window.GirloniStorage.savePads(padsData);
+  await flushSavePads();
   selectedKey = key;
   await syncEditor();
   renderGrid();
@@ -832,18 +1020,16 @@ async function startMicRecording(key) {
     if (!mediaStream) {
       mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     }
+    window.GirloniAudio.stopPad(key);
     recChunks = [];
     mediaRecorder = new MediaRecorder(mediaStream);
     mediaRecorder.ondataavailable = (e) => {
       if (e.data.size > 0) recChunks.push(e.data);
     };
-    mediaRecorder.onstop = () => {
+    mediaRecorder.onstop = async () => {
       const blob = new Blob(recChunks, { type: mediaRecorder.mimeType || "audio/webm" });
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        await assignAudioDataUrl(key, reader.result, key);
-      };
-      reader.readAsDataURL(blob);
+      const dataUrl = await blobToDataUrl(blob);
+      await assignAudioDataUrl(key, dataUrl, key);
     };
 
     mediaRecorder.start();
@@ -867,22 +1053,37 @@ function stopMicRecording(key) {
   recordingKey = null;
 }
 
-// Tocco immediato: suona subito senza aspettare syncEditor né ricreare il DOM
 function handlePressStart(padNum) {
   window.GirloniAudio.ensureContext();
   const key = `${activeBank}${padNum}`;
   selectedKey = key;
   updateSelectedPadHighlight();
 
-  if (!isSelectMode) {
-    if (padsData[key]) {
-      playSample(key, { recordToSeq: true });
-    } else if (!recordingKey) {
+  if (isSelectMode) {
+    syncEditor();
+    return;
+  }
+
+  // Modalità MIC OVERWRITE: tieni premuto qualsiasi pad (anche pieno) per riregistrarlo
+  if (isOverwriteMode) {
+    if (!recordingKey) {
       recordingKey = key;
       pressTimer = setTimeout(() => {
         startMicRecording(key);
       }, LONG_PRESS_MS);
     }
+    syncEditor();
+    return;
+  }
+
+  // Modalità normale
+  if (padsData[key]) {
+    playSample(key, { recordToSeq: true });
+  } else if (!recordingKey) {
+    recordingKey = key;
+    pressTimer = setTimeout(() => {
+      startMicRecording(key);
+    }, LONG_PRESS_MS);
   }
 
   syncEditor();
@@ -901,7 +1102,7 @@ function handlePressEnd(padNum) {
   }
 
   const item = padsData[key];
-  if (item && item.oneShot === false && !item.loop && window.GirloniAudio.isPlaying(key)) {
+  if (!isOverwriteMode && item && item.oneShot === false && !item.loop && window.GirloniAudio.isPlaying(key)) {
     window.GirloniAudio.releasePad(key, typeof item.release === "number" ? item.release : 0.05);
   }
 }
@@ -1007,7 +1208,7 @@ loopBtnEl.addEventListener("click", async () => {
     const el = document.querySelector(`[data-pad-key="${selectedKey}"]`);
     if (el) el.classList.remove("playing");
   }
-  await window.GirloniStorage.savePads(padsData);
+  await flushSavePads();
   updateToggleButtonsUi();
   renderGrid();
 });
@@ -1016,16 +1217,15 @@ revBtnEl.addEventListener("click", async () => {
   if (!selectedKey || !padsData[selectedKey]) return;
   window.GirloniAudio.stopPad(selectedKey);
   padsData[selectedKey].reverse = !padsData[selectedKey].reverse;
-  await window.GirloniStorage.savePads(padsData);
+  await flushSavePads();
   await syncEditor();
   renderGrid();
 });
 
-startRangeEl.addEventListener("input", async () => {
-  if (!selectedKey || !padsData[selectedKey]) return;
+startRangeEl.addEventListener("input", () => {
+  if (!selectedKey || !padsData[selectedKey] || !currentSelectedBuffer) return;
   const item = padsData[selectedKey];
-  const buf = await window.GirloniAudio.getAudioBuffer(selectedKey, item.wavDataUrl, Boolean(item.reverse));
-  const currentEnd = item.end ?? buf.duration;
+  const currentEnd = item.end ?? currentSelectedBuffer.duration;
   const maxStart = Math.max(0, currentEnd - MIN_SLICE_GAP);
 
   let val = parseFloat(startRangeEl.value);
@@ -1036,16 +1236,15 @@ startRangeEl.addEventListener("input", async () => {
 
   item.start = val;
   startValEl.textContent = `${val.toFixed(2)}s`;
-  await window.GirloniStorage.savePads(padsData);
-  drawWaveform(buf, val, currentEnd, window.GirloniAudio.getPadPlayhead(selectedKey));
+  scheduleSavePads(250);
+  drawWaveform(currentSelectedBuffer, val, currentEnd, window.GirloniAudio.getPadPlayhead(selectedKey));
 });
 
-endRangeEl.addEventListener("input", async () => {
-  if (!selectedKey || !padsData[selectedKey]) return;
+endRangeEl.addEventListener("input", () => {
+  if (!selectedKey || !padsData[selectedKey] || !currentSelectedBuffer) return;
   const item = padsData[selectedKey];
-  const buf = await window.GirloniAudio.getAudioBuffer(selectedKey, item.wavDataUrl, Boolean(item.reverse));
   const currentStart = item.start ?? 0;
-  const minEnd = Math.min(buf.duration, currentStart + MIN_SLICE_GAP);
+  const minEnd = Math.min(currentSelectedBuffer.duration, currentStart + MIN_SLICE_GAP);
 
   let val = parseFloat(endRangeEl.value);
   if (val < minEnd) {
@@ -1055,8 +1254,8 @@ endRangeEl.addEventListener("input", async () => {
 
   item.end = val;
   endValEl.textContent = `${val.toFixed(2)}s`;
-  await window.GirloniStorage.savePads(padsData);
-  drawWaveform(buf, currentStart, val, window.GirloniAudio.getPadPlayhead(selectedKey));
+  scheduleSavePads(250);
+  drawWaveform(currentSelectedBuffer, currentStart, val, window.GirloniAudio.getPadPlayhead(selectedKey));
 });
 
 importBtnEl.addEventListener("click", () => {
@@ -1082,24 +1281,17 @@ fileInputEl.addEventListener("change", async (e) => {
     importBtnEl.disabled = true;
     try {
       const wavBlob = await window.GirloniAudio.extractAudioWavFromVideoFile(file);
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        await assignAudioDataUrl(selectedKey, reader.result, cleanName);
-        importBtnEl.textContent = origText;
-        importBtnEl.disabled = false;
-      };
-      reader.readAsDataURL(wavBlob);
+      const dataUrl = await blobToDataUrl(wavBlob);
+      await assignAudioDataUrl(selectedKey, dataUrl, cleanName);
     } catch (err) {
       alert("Impossibile estrarre l'audio da questo video. Prova un file più corto o in formato MP4/MOV.");
+    } finally {
       importBtnEl.textContent = origText;
       importBtnEl.disabled = false;
     }
   } else {
-    const reader = new FileReader();
-    reader.onloadend = async () => {
-      await assignAudioDataUrl(selectedKey, reader.result, cleanName);
-    };
-    reader.readAsDataURL(file);
+    const dataUrl = await blobToDataUrl(file);
+    await assignAudioDataUrl(selectedKey, dataUrl, cleanName);
   }
 
   fileInputEl.value = "";
@@ -1109,7 +1301,7 @@ clearBtnEl.addEventListener("click", async () => {
   if (!selectedKey || !padsData[selectedKey]) return;
   window.GirloniAudio.stopPad(selectedKey);
   delete padsData[selectedKey];
-  await window.GirloniStorage.savePads(padsData);
+  await flushSavePads();
   await syncEditor();
   renderGrid();
 });
@@ -1245,16 +1437,16 @@ clearSeqBtnEl.addEventListener("click", async () => {
   updateSeqUi();
 });
 
-bpmRangeEl.addEventListener("input", async () => {
+bpmRangeEl.addEventListener("input", () => {
   seqState.bpm = parseInt(bpmRangeEl.value, 10);
-  await window.GirloniStorage.saveSeq(seqState);
+  scheduleSaveSeq(250);
   updateSeqUi();
 });
 
-barsRangeEl.addEventListener("input", async () => {
+barsRangeEl.addEventListener("input", () => {
   seqState.bars = parseInt(barsRangeEl.value, 10);
   seqState.events = seqState.events.filter((ev) => ev.step < seqState.bars * 16);
-  await window.GirloniStorage.saveSeq(seqState);
+  scheduleSaveSeq(250);
   updateSeqUi();
 });
 
@@ -1371,11 +1563,21 @@ window.addEventListener("resize", () => {
 
 async function init() {
   initVuMeter();
-  updateSelectModeUi();
+  updatePadModesUi();
+  updateProjectBadge();
   padsData = await window.GirloniStorage.loadPads();
   seqState = await window.GirloniStorage.loadSeq();
+
+  // Se la console è completamente vuota (primo avvio), carica automaticamente il Factory Kit su Bank A
+  if (Object.keys(padsData).length === 0) {
+    padsData = await window.GirloniFactoryKit.generateFactoryBankA();
+    await flushSavePads();
+  }
+
+  selectedKey = Object.keys(padsData)[0] || "A1";
   updateSeqUi();
   renderGrid();
+  await syncEditor();
 }
 
 init();
